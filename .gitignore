@@ -1,0 +1,5 @@
+build/
+app/build/
+__pycache__/
+*.pyc
+spappstore.json.bak

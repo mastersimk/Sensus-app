@@ -1,0 +1,294 @@
+/* fmplay.c - the catalog and the stream: what the app shows and what it plays.
+ *
+ * The catalog is the public JSON that the fmplay site itself uses:
+ *   https://fmplay.ru/stations_mobile.json   (301 -> http://109.239.133.242/stations_mobile.php)
+ * It is { "key": { "name", "logo", "category", "url", "url_low", "url_hi", ... }, ... }.
+ * Logos: https://pic.fmplay.ru/<logo>      Streams: AAC over plain HTTP (progressive, not HLS).
+ *
+ * Nothing here talks to the car: this file only fills a list and hands the chosen stream to the player. */
+#include "fmplay.h"
+
+#include <ihu/ihu.h>
+#include "aac_out.h"
+
+/* the SDK's libc has no strcmp/strncmp/strncpy: the few we need */
+static int s_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
+int str_start(const char *s, const char *p) { while (*p) { if (*s++ != *p++) return 0; } return 1; }
+void str_copy(char *d, const char *s, int cap)
+{
+  int i = 0;
+  while (s[i] && i < cap - 1) { d[i] = s[i]; i++; }
+  d[i] = 0;
+}
+
+
+/* ---- tiny JSON reader: only what the catalog needs (objects, strings, numbers) ---- */
+
+static const char *js;        /* the whole answer */
+static const char *js_end;
+
+static void skip_ws(void) { while (js < js_end && (*js == ' ' || *js == '\t' || *js == '\r' || *js == '\n')) js++; }
+
+static int read_string(char *out, int cap)     /* js at '"' -> out, capped, 0-terminated; 1 on success */
+{
+  int n = 0;
+  if (js >= js_end || *js != '"') return 0;
+  js++;
+  while (js < js_end && *js != '"') {
+    unsigned c = (unsigned char)*js++;
+    if (c == '\\' && js < js_end) {
+      char e = *js++;
+      switch (e) {
+        case 'n': c = '\n'; break; case 't': c = '\t'; break; case 'r': c = '\r'; break;
+        case 'b': c = '\b'; break; case 'f': c = '\f'; break;
+        case 'u': {
+          unsigned v = 0; int k;
+          for (k = 0; k < 4 && js < js_end; k++) {
+            char h = *js++; v <<= 4;
+            v |= (h >= '0' && h <= '9') ? (unsigned)(h - '0') : (h >= 'a' && h <= 'f') ? (unsigned)(h - 'a' + 10)
+               : (h >= 'A' && h <= 'F') ? (unsigned)(h - 'A' + 10) : 0u;
+          }
+          c = v < 0x80 ? v : '?';              /* the catalog's names are Russian: UTF-8 passes through, \uXXXX is rare */
+          if (v >= 0x80) { if (n + 2 < cap) { out[n++] = (char)(0xC0 | (v >> 6)); out[n++] = (char)(0x80 | (v & 0x3F)); } continue; }
+          break;
+        }
+        case '"': case '\\': case '/': default: break;
+      }
+    }
+    if (n + 1 < cap) out[n++] = (char)c;
+  }
+  if (js < js_end && *js == '"') js++;
+  out[n] = 0;
+  return 1;
+}
+
+static void skip_value(void)
+{
+  skip_ws();
+  if (js >= js_end) return;
+  if (*js == '"') { js++; while (js < js_end && *js != '"') { if (*js == '\\') js++; js++; } if (js < js_end) js++; return; }
+  if (*js == '{' || *js == '[') {
+    int depth = 0;
+    while (js < js_end) {
+      char c = *js++;
+      if (c == '"') { while (js < js_end && *js != '"') { if (*js == '\\') js++; js++; } if (js < js_end) js++; continue; }
+      if (c == '{' || c == '[') depth++;
+      else if (c == '}' || c == ']') { if (--depth == 0) return; }
+    }
+    return;
+  }
+  while (js < js_end && *js != ',' && *js != '}' && *js != ']') js++;
+}
+
+/* ---- the catalog ---- */
+
+int fm_stations_json(const char *json, int len, FmStation *out, int cap)
+{
+  int n = 0;
+  js = json; js_end = json + len;
+  skip_ws();
+  if (js >= js_end || *js != '{') return 0;
+  js++;
+  for (;;) {
+    char key[64];
+    skip_ws();
+    if (js >= js_end) break;
+    if (*js == '}') break;
+    if (!read_string(key, sizeof key)) break;
+    skip_ws();
+    if (js < js_end && *js == ':') js++;
+    skip_ws();
+    if (js < js_end && *js == '{') {
+      FmStation s;
+      memset(&s, 0, sizeof s);
+      js++;
+      for (;;) {
+        char field[64];
+        skip_ws();
+        if (js >= js_end) break;
+        if (*js == '}') { js++; break; }
+        if (!read_string(field, sizeof field)) break;
+        skip_ws();
+        if (js < js_end && *js == ':') js++;
+        skip_ws();
+        if (js < js_end && *js == '"') {
+          if (s_eq(field, "name"))         read_string(s.name, sizeof s.name);
+          else if (s_eq(field, "logo"))    read_string(s.logo, sizeof s.logo);
+          else if (s_eq(field, "category"))read_string(s.category, sizeof s.category);
+          else if (s_eq(field, "url"))     read_string(s.url, sizeof s.url);
+          else if (s_eq(field, "url_hi"))  read_string(s.url_hi, sizeof s.url_hi);
+          else if (s_eq(field, "url_low")) read_string(s.url_low, sizeof s.url_low);
+          else skip_value();
+        } else skip_value();
+        skip_ws();
+        if (js < js_end && *js == ',') js++;
+      }
+      if (s.name[0] && (s.url[0] || s.url_hi[0] || s.url_low[0])) {
+        str_copy(s.key, key, sizeof s.key);
+        if (n < cap) out[n++] = s;
+      }
+    } else skip_value();
+    skip_ws();
+    if (js < js_end && *js == ',') js++;
+  }
+  return n;
+}
+
+/* ---- the one HTTP GET we need (ws2.dll, as in SensusAndroidAutoPlus' net.c) ---- */
+
+typedef struct { void *ptr; unsigned n; } wsabuf;
+typedef struct {
+  int family, type, protocol;
+  unsigned char addr[16];
+  unsigned padding[4];
+} sockaddr_in;
+
+typedef struct {
+  unsigned short family, port;
+  unsigned char addr[4];
+  unsigned char zero[8];
+} sin4;
+
+typedef struct {
+  HANDLE (__stdcall *socket)(int, int, int);
+  int (__stdcall *connect)(HANDLE, const void *, int);
+  int (__stdcall *send)(HANDLE, const char *, int, int);
+  int (__stdcall *recv)(HANDLE, char *, int, int);
+  int (__stdcall *closesocket)(HANDLE);
+  unsigned long (__stdcall *inet_addr)(const char *);
+  unsigned short (__stdcall *htons_fn)(unsigned short);
+} ws2_api;
+
+static HANDLE ws_dll;
+
+static int ws_open(ws2_api *a)
+{
+  HANDLE d = LoadLibraryW(L"ws2.dll");
+  if (!d) return 0;
+  a->socket      = (HANDLE (__stdcall *)(int,int,int))      GetProcAddressW(d, L"socket");
+  a->connect     = (int (__stdcall *)(HANDLE,const void*,int)) GetProcAddressW(d, L"connect");
+  a->send        = (int (__stdcall *)(HANDLE,const char*,int,int)) GetProcAddressW(d, L"send");
+  a->recv        = (int (__stdcall *)(HANDLE,char*,int,int)) GetProcAddressW(d, L"recv");
+  a->closesocket = (int (__stdcall *)(HANDLE))              GetProcAddressW(d, L"closesocket");
+  a->inet_addr   = (unsigned long (__stdcall *)(const char*)) GetProcAddressW(d, L"inet_addr");
+  a->htons_fn    = (unsigned short (__stdcall *)(unsigned short)) GetProcAddressW(d, L"htons");
+  if (!a->socket || !a->connect || !a->send || !a->recv || !a->closesocket || !a->inet_addr) { FreeLibrary(d); return 0; }
+  ws_dll = d;
+  return 1;
+}
+
+static unsigned short htons16(unsigned short v) { return (unsigned short)((v >> 8) | (v << 8)); }
+
+/* resolve a plain host name with gethostbyname from ws2 (the unit has no DNS helper in coredll) */
+typedef struct { char *h_name; char **h_aliases; short h_addrtype, h_length; unsigned char **h_addr_list; } hostent_t;
+typedef hostent_t *(__stdcall *ghbn_fn)(const char *);
+typedef struct { int s_addr; } in_addr_t;
+
+static int resolve_host(ws2_api *a, const char *host, unsigned *ipv4)
+{
+  ghbn_fn g = (ghbn_fn)GetProcAddressW(ws_dll, L"gethostbyname");
+  if (g) {
+    hostent_t *h = g(host);
+    if (h && h->h_addr_list && h->h_addr_list[0]) {
+      memcpy(ipv4, h->h_addr_list[0], 4);
+      return 1;
+    }
+  }
+  /* fall back to a literal address */
+  unsigned long v = a->inet_addr(host);
+  if (v == 0xFFFFFFFFu) return 0;
+  memcpy(ipv4, &v, 4);
+  return 1;
+}
+
+int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
+{
+  ws2_api a;
+  char host[128], path[512];
+  int port = 80, n;
+  unsigned ip[1];
+  HANDLE s;
+  sin4 sa;
+
+  *out = 0; *out_len = 0;
+  /* parse http://host[:port]/path */
+  {
+    const char *p = url;
+    int hi = 0;
+    if (str_start(p, "http://")) p += 7; else if (str_start(p, "https://")) return 0;
+    while (*p && *p != '/' && *p != ':' && hi < (int)sizeof host - 1) host[hi++] = *p++;
+    host[hi] = 0;
+    if (*p == ':') {
+      port = 0;
+      for (p++; *p >= '0' && *p <= '9'; p++) port = port * 10 + (*p - '0');
+    }
+    if (!*p) { path[0] = '/'; path[1] = 0; } else {
+      int pi = 0;
+      while (*p && pi < (int)sizeof path - 1) path[pi++] = *p++;
+      path[pi] = 0;
+    }
+  }
+  if (!ws_open(&a)) return 0;
+  if (!resolve_host(&a, host, ip)) return 0;
+
+  s = a.socket(2 /*AF_INET*/, 1 /*SOCK_STREAM*/, 0);
+  if (s == 0 || s == (HANDLE)-1) return 0;
+  memset(&sa, 0, sizeof sa);
+  sa.family = 2;
+  sa.port = htons16((unsigned short)port);
+  memcpy(sa.addr, ip, 4);
+  if (a.connect(s, &sa, sizeof sa) != 0) { a.closesocket(s); return 0; }
+
+  {
+    char req[700];
+    int rl = wsprintfW((LPWSTR)req, 0, 0);   /* not used: build the request in ASCII below */
+    (void)rl;
+    rl = 0;
+    {
+      const char *m1 = "GET ";
+      const char *m2 = " HTTP/1.0\r\nHost: ";
+      const char *m3 = "\r\nUser-Agent: fmplay-ihu/1.0\r\nAccept: */*\r\nConnection: close\r\n\r\n";
+      int i = 0, k;
+      for (k = 0; m1[k]; k++) req[i++] = m1[k];
+      for (k = 0; path[k] && i < 480; k++) req[i++] = path[k];
+      for (k = 0; m2[k]; k++) req[i++] = m2[k];
+      for (k = 0; host[k]; k++) req[i++] = host[k];
+      for (k = 0; m3[k]; k++) req[i++] = m3[k];
+      n = i;
+    }
+    if (a.send(s, req, n, 0) != n) { a.closesocket(s); return 0; }
+  }
+
+  /* read everything, then cut the headers off */
+  {
+    int cap = 64 * 1024, len = 0, got, body = -1;
+    char *buf = (char *)ihu_alloc((unsigned)cap);
+    for (;;) {
+      if (len + 4096 > cap) {
+        int ncap = cap * 2;
+        char *nb = (char *)ihu_alloc((unsigned)ncap);
+        memcpy(nb, buf, (unsigned)len);
+        ihu_free(buf);
+        buf = nb; cap = ncap;
+        if (cap <= 0) break;
+      }
+      got = a.recv(s, buf + len, cap - len - 1, 0);
+      if (got <= 0) break;
+      len += got;
+      buf[len] = 0;
+      if (body < 0) {
+        int i;
+        for (i = 0; i + 3 < len; i++) if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n') { body = i + 4; break; }
+      }
+      if (progress) progress(len, cap);
+    }
+    a.closesocket(s);
+    if (body < 0) { ihu_free(buf); return 0; }
+    *out_len = len - body;
+    *out = (char *)ihu_alloc((unsigned)(*out_len + 1));
+    memcpy(*out, buf + body, (unsigned)*out_len);
+    (*out)[*out_len] = 0;
+    ihu_free(buf);
+    return 1;
+  }
+}
