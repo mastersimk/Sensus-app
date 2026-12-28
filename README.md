@@ -30,6 +30,20 @@ repository, so the app can be installed on a car without a USB stick:
 * **The sound**: HTTP → AAC (Helix decoder, fixed point) → `waveOut` of the unit, four buffers in a
   pool so the stream does not stutter.
 
+## See it in a browser, without a car
+
+`web/` is the same page and the same catalog, in HTML5 — it runs on this PC:
+
+```sh
+python web/serve.py            # then open http://127.0.0.1:8777/
+```
+
+It shows the tile and the list with the station logos, plays the streams through the browser's own
+`<audio>` (the unit uses Helix + `waveOut` instead), and has three layouts — full view, the tile and
+the loading state — that match `layoutState` 4 / 3 / 2 in `app/qml/main.qml`. `web/stations_mobile.json`
+is a copy of the catalog, so the page works without CORS; the select on the right can fetch the live
+catalog directly or through a proxy.
+
 ## Build
 
 ```sh
@@ -51,6 +65,7 @@ app/src/fmplay.c     HTTP over ws2.dll, the JSON reader of the catalog
 app/src/aac_out.c    the ring buffer, AACDecode(), waveOut with four buffers
 app/qml/main.qml     the page: the tile and the list (QtQuick 2.0 only)
 ihu/aac/             libhelix AAC, ported to build with zig's clang for Thumb-2
+web/                 the same page in HTML5, for the browser: index.html, serve.py, a catalog copy
 tests/               render the page on a PC; run the very .exe in a Unicorn ARM emulator
 ```
 
