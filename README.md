@@ -44,6 +44,23 @@ the loading state — that match `layoutState` 4 / 3 / 2 in `app/qml/main.qml`. 
 is a copy of the catalog, so the page works without CORS; the select on the right can fetch the live
 catalog directly or through a proxy.
 
+## Sensus Emulator — run any homebrew app on a PC
+
+`SensusEmulator` is a Windows tool that runs **any** homebrew app the way it appears on the unit —
+not just this one. It unpacks a package (`.zip` or `.vbf`), runs its QML with a real Qt Quick engine
+in a 768×1024 window, and emulates the app's loopback service and internet access. fmplay Radio runs
+in it too: the catalog is fetched live from fmplay.ru, so the station list behaves as on the unit
+(sound is not played).
+
+```bat
+build_exe.bat                        :: -> dist\SensusEmulator.exe  (single file, no install)
+SensusEmulator.exe --run <package>    :: open a package straight away
+```
+
+Pick a `.vbf`/`.zip` in the window (or drag it in), the package checks run, and
+*Запустить приложение* opens the app. See the emulator's own `README.md` for the full feature list,
+architecture and the apps it covers (the SPAppstore apps and fmplay Radio).
+
 ## Build
 
 ```sh
