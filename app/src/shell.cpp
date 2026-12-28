@@ -8,6 +8,7 @@
 #include "shell.h"
 
 ViewShell *g_shell = 0;
+static void shell_flush_pending(void);   /* GUI thread: apply what the workers left */
 static int u16_to_utf8(const QString *s, char *out, int cap)
 {
   const ushort_t *u = s ? s->utf16() : 0;
@@ -269,7 +270,7 @@ protected:
 private:
   /* a hundred times a second: whether what is shown has changed. Five times a second: how things stand. The phone's
    * pictures do not wait for this: see onPicture */
-  void onBeat() { if (beats++ % 20) return; }
+  void onBeat() { if (beats++ % 20) return; shell_flush_pending(); }
 
   void watch()
   {
@@ -314,8 +315,6 @@ static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void 
   else if (id == 5) s->onStop();
 }
 
-static ViewShell *the_shell;
-
 static bool link_signal(QObject *sender, const char *signal, QObject *receiver, const char *slot, const char *what, Qt::ConnectionType how = Qt::AutoConnection)
 {
   /* "2" and "1" are what Qt's SIGNAL() and SLOT() macros put in front */
@@ -355,7 +354,7 @@ ViewShell *shell_start(QQuickView *view)
   QIVIBuiltInSystemUI *sysui = load_ivi() ? new (ihu_alloc(1024)) QIVIBuiltInSystemUI() : 0;
   shell_meta.d.superdata = qobject_meta_import;
   ViewShell *shell = new (ihu_alloc(sizeof(ViewShell) + 64)) ViewShell(view, sysui);
-  the_shell = shell;
+  g_shell = shell;
   link_signal(view->object(), "2frameSwapped()", shell, "1onFrame()", "frameSwapped");
   if (sysui) {
     link_signal(sysui->object(), "2notifyWillSetWidgetState()", shell, "1onWill()", "notifyWillSetWidgetState");
@@ -381,6 +380,16 @@ void shell_qml_loaded(ViewShell *shell)
 
 /* ---- what main.cpp fills into the page ---- */
 
+/* main.cpp calls these from its own threads (fetch_catalog, follow), while QML properties may only be
+ * touched on the GUI thread. So here they only copy into a small pending buffer; the GUI thread applies
+ * it from its beat timer via shell_flush_pending(). */
+
+static volatile int pend_catalog, pend_status, pend_now, pend_playing;
+static char *pend_catalog_text;
+static char pend_status_text[256];
+static char pend_now_key[128], pend_now_name[128];
+static int  pend_playing_val;
+
 void shell_set_catalog(const FmStation *s, int n)
 {
   if (!g_shell) return;
@@ -391,21 +400,51 @@ void shell_set_catalog(const FmStation *s, int n)
     int p;
     parts[0] = s[k].key; parts[1] = s[k].name; parts[2] = s[k].logo;
     parts[3] = s[k].url[0] ? s[k].url : (s[k].url_hi[0] ? s[k].url_hi : s[k].url_low);
-    for (p = 0; p < 4; p++) { const char *q = parts[p]; while (*q && i < cap - 2) text[i++] = *q++; if (p < 3) text[i++] = (char)9;; }
+    for (p = 0; p < 4; p++) { const char *q = parts[p]; while (*q && i < cap - 2) text[i++] = *q++; if (p < 3) text[i++] = (char)9; }
     text[i++] = (char)10;
   }
   text[i] = 0;
-  g_shell->setTextA("catalog", text);
-  g_shell->set("loading", 0);
+  pend_catalog_text = text;
+  pend_catalog = 1;
 }
 
-void shell_set_status(const char *t) { if (g_shell) g_shell->setTextA("status", t); }
-void shell_set_playing(int on) { if (g_shell) g_shell->set("playing", on); }
+void shell_set_status(const char *t)
+{
+  if (!g_shell) return;
+  int i = 0;
+  const char *q = t ? t : "";
+  while (*q && i < (int)sizeof pend_status_text - 1) pend_status_text[i++] = *q++;
+  pend_status_text[i] = 0;
+  pend_status = 1;
+}
+
+void shell_set_playing(int on) { if (g_shell) { pend_playing_val = on; pend_playing = 1; } }
+
 void shell_set_now(const char *key, const char *name)
 {
   if (!g_shell) return;
-  g_shell->setTextA("nowKey", key ? key : "");
-  g_shell->setTextA("nowName", name ? name : "");
+  int i = 0;
+  for (; key && key[i] && i < (int)sizeof pend_now_key - 1; i++) pend_now_key[i] = key[i];
+  pend_now_key[i] = 0;
+  i = 0;
+  for (; name && name[i] && i < (int)sizeof pend_now_name - 1; i++) pend_now_name[i] = name[i];
+  pend_now_name[i] = 0;
+  pend_now = 1;
+}
+
+/* on the GUI thread: move what the workers left into the page */
+static void shell_flush_pending(void)
+{
+  if (!g_shell) return;
+  if (pend_catalog) {
+    g_shell->setTextA("catalog", pend_catalog_text ? pend_catalog_text : "");
+    if (pend_catalog_text) { ihu_free(pend_catalog_text); pend_catalog_text = 0; }
+    g_shell->set("loading", 0);
+    pend_catalog = 0;
+  }
+  if (pend_status)  { g_shell->setTextA("status", pend_status_text); pend_status = 0; }
+  if (pend_now)     { g_shell->setTextA("nowKey", pend_now_key); g_shell->setTextA("nowName", pend_now_name); pend_now = 0; }
+  if (pend_playing) { g_shell->set("playing", pend_playing_val); pend_playing = 0; }
 }
 
 ViewShell *shell_current() { return g_shell; }
