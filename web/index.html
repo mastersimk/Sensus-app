@@ -149,6 +149,18 @@
       <p class="warn" id="corsNote" hidden></p>
     </section>
 
+
+    <section class="card" id="vbfCard">
+      <h2>Загрузить приложение (.vbf)</h2>
+      <div id="drop" style="border:2px dashed #2b333d;border-radius:9px;padding:18px;text-align:center;color:#7d8794;cursor:pointer;transition:.15s">
+        <div style="font-size:22px">⬆</div>
+        <div id="dropText">Перетащи сюда .vbf или нажми, чтобы выбрать</div>
+        <input type="file" id="vbfFile" accept=".vbf" hidden>
+      </div>
+      <div id="vbfInfo" class="hidden" style="margin-top:12px"></div>
+      <div id="vbfFiles" class="log hidden" style="margin-top:10px"></div>
+      <p class="warn hidden" id="vbfWarn"></p>
+    </section>
     <section class="card">
       <h2>Что происходит</h2>
       <div class="log" id="log"></div>
@@ -174,6 +186,7 @@
 
 const CATALOG_URL = "https://fmplay.ru/stations_mobile.json";
 const CATALOG_FALLBACK = "http://109.239.133.242/stations_mobile.php";
+// the site's own prefix (var pic_suff in index.html of fmplay.ru) + the catalog's "logo" field
 const LOGO_BASE = "https://fmplay.ru/500x500/transparent_";
 
 const PROXIES = {
@@ -364,11 +377,177 @@ function stop() {
   render();
 }
 
+
+/* ------------------------------------------------------------------ */
+/*  a .vbf, unpacked here, in the browser                               */
+/* ------------------------------------------------------------------ */
+
+const LZ_N = 1024, LZ_F = (1 << 4) + 1;
+
+function lzssDecode(u8) {
+  const win = new Uint8Array(LZ_N).fill(0x20);
+  let r = 1;
+  const out = [];
+  const nbits = u8.length * 8;
+  const bits = (p, n) => {
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      const bit = (u8[(p + i) >> 3] >> (7 - ((p + i) & 7))) & 1;
+      v = (v << 1) | bit;
+    }
+    return v;
+  };
+  let pos = 0;
+  while (pos + 9 <= nbits) {
+    if (bits(pos, 1)) {
+      const c = bits(pos + 1, 8); pos += 9;
+      out.push(c); win[r] = c; r = (r + 1) & (LZ_N - 1);
+    } else {
+      if (pos + 11 > nbits) break;
+      const i = bits(pos + 1, 10);
+      if (i === 0) break;                       // stream terminator
+      if (pos + 15 > nbits) break;
+      const n = bits(pos + 11, 4) + 2; pos += 15;
+      for (let k = 0; k < n; k++) {
+        const c = win[(i + k) & (LZ_N - 1)];
+        out.push(c); win[r] = c; r = (r + 1) & (LZ_N - 1);
+      }
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function crc16(u8) {
+  let crc = 0xFFFF;
+  for (const b of u8) {
+    crc ^= b << 8;
+    for (let k = 0; k < 8; k++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc;
+}
+
+function kindOf(b) {
+  if (b[0] === 0x4D && b[1] === 0x5A) return "exe";
+  if (b[0] === 0x89 && b[1] === 0x50) return "png";
+  if (b[0] === 0xFF && b[1] === 0xFE) {                 // UTF-16 with a byte-order mark: ManifestFile.ini
+    const t = new TextDecoder("utf-16le").decode(b.subarray(0, 4096));
+    if (t.includes("Common") || t.includes("PackageID")) return "manifest";
+  }
+  const head = new TextDecoder("latin1").decode(b.subarray(0, 4096));
+  if (head.includes("Common") && head.includes("PackageID")) return "manifest";
+  if (head.includes("import QtQuick") || head.startsWith("// ")) return "qml";
+  return "data";
+}
+
+function parseVbf(buf) {
+  const u8 = new Uint8Array(buf);
+  const rawHead = new TextDecoder("latin1").decode(u8.subarray(0, 8192));
+  const head = rawHead.slice(0, rawHead.indexOf("}") + 1);   // vbf_version … header { … }
+  const m = {};
+  for (const k of ["vbf_version", "sw_part_number", "sw_version", "sw_part_type",
+                   "data_format_identifier", "ecu_address", "file_checksum"]) {
+    const g = head.match(new RegExp(k + "[ \t]*=[ \t]*\"?([^\";\r\n]+)"));
+    if (g) m[k] = g[1].trim();
+  }
+  let pay = head.indexOf("}") + 1;
+  while (pay < u8.length && (u8[pay] === 0x0A || u8[pay] === 0x0D)) pay++;
+
+  const blobs = [];
+  let pos = pay;
+  while (pos + 8 <= u8.length) {
+    const dv = new DataView(buf, pos, 8);
+    const loc = dv.getUint32(0), ln = dv.getUint32(4);
+    if (ln === 0 || pos + 8 + ln + 2 > u8.length) break;
+    const enc = u8.subarray(pos + 8, pos + 8 + ln);
+    const want = new DataView(buf, pos + 8 + ln, 2).getUint16(0);
+    const dec = lzssDecode(enc);
+    blobs.push({ loc, enc: ln, dec, crcOk: crc16(dec) === want, kind: kindOf(dec) });
+    pos += 8 + ln + 2;
+  }
+  return { meta: m, blobs, covered: pos === u8.length };
+}
+
+function handleVbf(file) {
+  const note = el("vbfWarn"), info = el("vbfInfo"), files = el("vbfFiles");
+  note.hidden = true;
+  info.classList.remove("hidden"); files.classList.remove("hidden");
+  info.innerHTML = "читаю " + file.name + " (" + file.size + " байт)…";
+  files.textContent = "";
+
+  const fr = new FileReader();
+  fr.onload = () => {
+    let r;
+    try { r = parseVbf(fr.result); }
+    catch (e) { info.textContent = "не разобрать: " + e.message; return; }
+
+    const m = r.meta;
+    const exe = r.blobs.find(b => b.kind === "exe");
+    const qml = r.blobs.find(b => b.kind === "qml");
+    info.innerHTML =
+      "<dl class='kv'>" +
+      "<dt>файл</dt><dd>" + file.name + "</dd>" +
+      "<dt>part</dt><dd>" + (m.sw_part_number || "?") + " · версия " + (m.sw_version || "?") + "</dd>" +
+      "<dt>формат</dt><dd>" + (m.data_format_identifier || "?") + " · " + (m.sw_part_type || "?") + "</dd>" +
+      "<dt>блоков</dt><dd>" + r.blobs.length + (r.covered ? " (покрывают файл целиком)" : " (хвост!)") + "</dd>" +
+      "<dt>crc16</dt><dd>" + (r.blobs.every(b => b.crcOk) ? "все верны" : "есть ошибки") + "</dd>" +
+      "<dt>exe</dt><dd>" + (exe ? exe.dec.length + " Б" : "нет") + "</dd>" +
+      "<dt>QML</dt><dd>" + (qml ? qml.dec.length + " Б" : "нет") + "</dd>" +
+      "</dl>";
+
+    const lines = r.blobs.map((b, i) => {
+      const name = b.kind === "manifest" ? " ManifestFile.ini" : "";
+      return String(i).padStart(2, "0") + "  " + b.kind.padEnd(9) + String(b.dec.length).padStart(7) + " Б  " +
+             (b.crcOk ? "crc ok" : "CRC!") + "  loc=" + b.loc.toString(16) + name;
+    });
+    files.textContent = lines.join("\n");
+
+    log("VBF: " + file.name + " → " + r.blobs.length + " блоков, " +
+        (r.blobs.every(b => b.crcOk) ? "crc ok" : "ошибки CRC"), r.blobs.every(b => b.crcOk) ? "ok" : "warn");
+
+    // what a unit does with it: the app's own folder, and its icons
+    if (exe) {
+      const man = r.blobs.find(b => b.kind === "manifest");
+      let pid = "????????";
+      if (man) {
+        const txt = new TextDecoder("utf-16le").decode(man.dec).replace(/\u0000/g, "");
+        const g = txt.match(/PackageID[ 	]*=[ 	]*0x([0-9A-Fa-f]+)/);
+        if (g) pid = ("00000000" + g[1]).slice(-8).toUpperCase();
+      }
+      log("разложил бы в \HDD3\Qt\0x" + pid + "\app\ (" + exe.dec.length + " Б)", "ok");
+    }
+    if (!r.covered) {
+      note.hidden = false;
+      note.textContent = "Блоки не покрывают файл целиком — возможно, это не тот формат.";
+    }
+  };
+  fr.onerror = () => { info.textContent = "файл не читается"; };
+  fr.readAsArrayBuffer(file);
+}
+
 /* ------------------------------------------------------------------ */
 /*  controls                                                            */
 /* ------------------------------------------------------------------ */
 
 el("stopBtn").addEventListener("click", stop);
+
+/* the .vbf, by drop or by picking it */
+const drop = el("drop"), vbfInput = el("vbfFile");
+drop.addEventListener("click", () => vbfInput.click());
+vbfInput.addEventListener("change", () => { if (vbfInput.files[0]) handleVbf(vbfInput.files[0]); });
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => {
+  e.preventDefault(); drop.style.borderColor = "#4cd964"; drop.style.color = "#e8eaee";
+}));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => {
+  e.preventDefault(); drop.style.borderColor = "#2b333d"; drop.style.color = "#7d8794";
+}));
+drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) handleVbf(f); });
+/* the whole window takes a drop too */
+window.addEventListener("dragover", e => e.preventDefault());
+window.addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f && /\.vbf$/i.test(f.name)) handleVbf(f);
+});
 el("reload").addEventListener("click", loadCatalog);
 el("proxy").addEventListener("change", loadCatalog);
 
