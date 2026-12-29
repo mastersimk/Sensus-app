@@ -7,7 +7,7 @@ extern "C" void fm_log(int level, const char *f, ...)
   static HANDLE file;
   static int started;
   static unsigned long written;
-  wchar_t path[400];
+  static wchar_t path[400];
   char line[1024];
   DWORD put = 0;
 
