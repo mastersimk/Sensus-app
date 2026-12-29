@@ -236,8 +236,9 @@ static int wait_connect(ws2_api *a, HANDLE s, unsigned timeout_ms)
     *(long *)(tv + 0) = 0;
     *(long *)(tv + 4) = 250000;                  /* Homebrew wait_sock: 250 ms */
     r = a->select(0, 0, set, err, tv);
-    if (r < 0) return -1;                        /* error set: caller reads SO_ERROR */
-    if (r > 0 && *(unsigned *)(set + 0)) return 0; /* writable: connect completed */
+    if (r < 0) return -1;
+    if (r > 0 && !*(unsigned *)(set + 0)) return -1; /* только error-set: читаем SO_ERROR */
+    if (r > 0 && *(unsigned *)(set + 0)) return 0;   /* writable: connect completed */
     elapsed += 250;
   }
   return -2;                                    /* timeout */
