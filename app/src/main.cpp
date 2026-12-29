@@ -33,19 +33,24 @@ static DWORD __stdcall fetch_catalog(void *)
     "https://fmplay.ru/stations_mobile.json"
   };
   char *body = 0;
-  int len = 0, k;
+  int len = 0, k, err = 0;
   shell_set_status("Loading the stations");
   for (k = 0; k < 2; k++) {
     if (!urls[k][0]) continue;
     LOG("[fmplay] GET %s", urls[k]);
     if (fm_http_get(urls[k], &body, &len, 0)) break;
+    { int e = fm_http_err(); if (e != -3) err = e; }
     LOG("[fmplay] no answer from %s", urls[k]);
   }
   if (!body) {
-    int e = fm_http_err();
+    int e = err;
     char msg[64];
     LOG("[fmplay] сбой каталога, код %d", e);
     if (e == -2) str_copy(msg, "Cannot resolve the catalog address", sizeof msg);
+    else if (e == -1) str_copy(msg, "Winsock did not open", sizeof msg);
+    else if (e == -4) str_copy(msg, "The server sent nothing", sizeof msg);
+    else if (e == -5) str_copy(msg, "The server did not take the request", sizeof msg);
+    else if (e == -12) str_copy(msg, "Connect failed without a code", sizeof msg);
     else if (e == 10013) str_copy(msg, "The firewall blocked the connection", sizeof msg);
     else if (e == 10050 || e == 10051 || e == 10065) str_copy(msg, "No route to the catalog server", sizeof msg);
     else if (e == 10060 || e == 10061) str_copy(msg, "The catalog server is not answering", sizeof msg);

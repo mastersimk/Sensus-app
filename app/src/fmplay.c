@@ -233,7 +233,7 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
   {
     const char *p = url;
     int hi = 0;
-    if (str_start(p, "http://")) p += 7; else if (str_start(p, "https://")) return 0;
+    if (str_start(p, "http://")) p += 7; else if (str_start(p, "https://")) { g_err = -3; return 0; }
     while (*p && *p != '/' && *p != ':' && hi < (int)sizeof host - 1) host[hi++] = *p++;
     host[hi] = 0;
     if (*p == ':') {
@@ -259,15 +259,15 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
     unsigned dest = (unsigned)ip[0] | ((unsigned)ip[1] << 8) | ((unsigned)ip[2] << 16) | ((unsigned)ip[3] << 24);
     if (a.connect(s, &sa, sizeof sa) != 0) {
       int e = net_last_error();
-      g_err = e;
+      g_err = e ? e : -12;
       LOG("[fmplay] connect %s:%d -> %d", host, port, e);
       if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
         /* нет маршрута: интернет через телефон/PAN — добавили /32 маршрут, привяжемся и снова */
         a.closesocket(s);
         s = a.socket(2, 1, 0);
-        if (s == 0 || s == (HANDLE)-1) return 0;
+        if (s == 0 || s == (HANDLE)-1) { g_err = -1; return 0; }
         net_bind_internet((unsigned)s, dest);
-        if (a.connect(s, &sa, sizeof sa) != 0) { g_err = net_last_error(); LOG("[fmplay] connect после маршрута -> %d", g_err); a.closesocket(s); return 0; }
+        if (a.connect(s, &sa, sizeof sa) != 0) { int e2 = net_last_error(); g_err = e2 ? e2 : -12; LOG("[fmplay] connect после маршрута -> %d", e2); a.closesocket(s); return 0; }
       } else { a.closesocket(s); return 0; }
     }
   }
@@ -289,7 +289,7 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
       for (k = 0; m3[k]; k++) req[i++] = m3[k];
       n = i;
     }
-    if (a.send(s, req, n, 0) != n) { a.closesocket(s); return 0; }
+    if (a.send(s, req, n, 0) != n) { g_err = -5; LOG("[fmplay] send %d байт не прошёл, код %d", n, net_last_error()); a.closesocket(s); return 0; }
   }
 
   /* read everything, then cut the headers off */
