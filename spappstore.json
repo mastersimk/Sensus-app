@@ -6,13 +6,13 @@
     {
       "id": "0x000000E1",
       "name": "fmplay Radio",
-      "version": "0.2.2",
-      "versionCode": 13,
+      "version": "0.2.3",
+      "versionCode": 14,
       "summary": "Online radio: 177 stations of fmplay.ru with logos, on a tile and in a list, with AAC playback.",
       "author": "fmplay Radio",
-      "url": "packages/0x000000E1-0.2.2.vbf",
-      "size": 115332,
-      "sha256": "6240f01b7f2bea3e71eaaa057428d9f8055453c05bfd8c953ed579a4be8c2fb1",
+      "url": "packages/0x000000E1-0.2.3.vbf",
+      "size": 115335,
+      "sha256": "6f25f531fdf191af0d1322dcd71cf4481b13b676b5c41cb60520b4db7abeb242",
       "ihu": [
         "3.2"
       ],
