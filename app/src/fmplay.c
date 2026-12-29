@@ -12,6 +12,12 @@
 #include "aac_out.h"
 #include "net_route.h"
 
+void fm_log(int level, const char *f, ...);
+#define LOG(...)  fm_log(1, __VA_ARGS__)
+static int g_err = 0;
+
+int fm_http_err(void) { return g_err; }
+
 /* the SDK's libc has no strcmp/strncmp/strncpy: the few we need */
 static int s_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 int str_start(const char *s, const char *p) { while (*p) { if (*s++ != *p++) return 0; } return 1; }
@@ -229,11 +235,11 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
       path[pi] = 0;
     }
   }
-  if (!ws_open(&a)) return 0;
-  if (!resolve_host(&a, host, ip)) return 0;
+  if (!ws_open(&a)) { g_err = -1; LOG("[fmplay] ws2.dll не открылась"); return 0; }
+  if (!resolve_host(&a, host, ip)) { g_err = -2; LOG("[fmplay] не резолвится: %s", host); return 0; }
 
   s = a.socket(2 /*AF_INET*/, 1 /*SOCK_STREAM*/, 0);
-  if (s == 0 || s == (HANDLE)-1) return 0;
+  if (s == 0 || s == (HANDLE)-1) { g_err = -1; LOG("[fmplay] сокет не создался"); return 0; }
   memset(&sa, 0, sizeof sa);
   sa.family = 2;
   sa.port = htons16((unsigned short)port);
@@ -242,13 +248,15 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
     unsigned dest = (unsigned)ip[0] | ((unsigned)ip[1] << 8) | ((unsigned)ip[2] << 16) | ((unsigned)ip[3] << 24);
     if (a.connect(s, &sa, sizeof sa) != 0) {
       int e = net_last_error();
+      g_err = e;
+      LOG("[fmplay] connect %s:%d -> %d", host, port, e);
       if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
-        /* нет маршрута: интернет через телефон/PAN — добавили /32 маршрут, теперь привяжемся и снова */
+        /* нет маршрута: интернет через телефон/PAN — добавили /32 маршрут, привяжемся и снова */
         a.closesocket(s);
         s = a.socket(2, 1, 0);
         if (s == 0 || s == (HANDLE)-1) return 0;
         net_bind_internet((unsigned)s, dest);
-        if (a.connect(s, &sa, sizeof sa) != 0) { a.closesocket(s); return 0; }
+        if (a.connect(s, &sa, sizeof sa) != 0) { g_err = net_last_error(); LOG("[fmplay] connect после маршрута -> %d", g_err); a.closesocket(s); return 0; }
       } else { a.closesocket(s); return 0; }
     }
   }
@@ -297,12 +305,14 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
       if (progress) progress(len, cap);
     }
     a.closesocket(s);
-    if (body < 0) { ihu_free(buf); return 0; }
+    if (body < 0) { ihu_free(buf); g_err = -4; LOG("[fmplay] нет конца HTTP-заголовков"); return 0; }
     *out_len = len - body;
     *out = (char *)ihu_alloc((unsigned)(*out_len + 1));
     memcpy(*out, buf + body, (unsigned)*out_len);
     (*out)[*out_len] = 0;
     ihu_free(buf);
+    g_err = 0;
+    LOG("[fmplay] каталог: %d байт", *out_len);
     return 1;
   }
 }

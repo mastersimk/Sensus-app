@@ -40,7 +40,16 @@ static DWORD __stdcall fetch_catalog(void *)
     if (fm_http_get(urls[k], &body, &len, 0)) break;
     LOG("[fmplay] no answer from %s", urls[k]);
   }
-  if (!body) { shell_set_status("The station list cannot be reached"); return 0; }
+  if (!body) {
+    int e = fm_http_err();
+    LOG("[fmplay] сбой каталога, код %d", e);
+    if (e == -2) shell_set_status("Cannot resolve the catalog address");
+    else if (e == 10013) shell_set_status("The car's firewall blocked the connection");
+    else if (e == 10050 || e == 10051 || e == 10065) shell_set_status("No route to the catalog server");
+    else if (e == 10060 || e == 10061) shell_set_status("The catalog server is not answering");
+    else shell_set_status("The station list cannot be reached");
+    return 0;
+  }
   LOG("[fmplay] catalog: %d bytes", len);
   g_list = (FmStation *)ihu_alloc(sizeof(FmStation) * 400);
   g_count = fm_stations_json(body, len, g_list, 400);

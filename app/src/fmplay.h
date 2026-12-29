@@ -30,6 +30,10 @@ int fm_stations_json(const char *json, int len, FmStation *out, int cap);
 /* GET over ws2.dll; *out is allocated with ihu_alloc (call ihu_free). 1 on success */
 int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress);
 
+/* последняя ошибка fm_http_get: 0 — успех; <0 — не сетевой шаг (см. fmplay.c);
+ * >0 — код Winsock (10013 — файрвол, 10050/10051/10065 — нет маршрута, 10060/10061 — нет ответа). */
+int fm_http_err(void);
+
 #ifdef __cplusplus
 }
 #endif
