@@ -9,6 +9,7 @@
 #include "shell.h"
 #include "fmplay.h"
 #include "aac_out.h"
+#include "net_fw.h"
 
 void operator delete(void *) noexcept {}                 /* nothing here is ever freed */
 void operator delete(void *, unsigned int) noexcept {}
@@ -130,6 +131,7 @@ extern "C" int ihu_main(void)
   view->setSource(QUrl::fromLocalFile(qs(path)));
   shell_qml_loaded(shell);
 
+  net_allow_out(1);   /* разрешить исходящие: каталог 80, потоки 8000, логотипы 443, DNS 53 */
   CreateThread(0, 65536, fetch_catalog, 0, 0, 0);
   CreateThread(0, 8192, follow, 0, 0, 0);          /* the list comes while the page is already up */
   LOG("[view] entering the event loop");
