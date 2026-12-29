@@ -163,7 +163,8 @@ typedef struct {
   int (__stdcall *recv)(HANDLE, char *, int, int);
   int (__stdcall *closesocket)(HANDLE);
   unsigned long (__stdcall *inet_addr)(const char *);
-  unsigned short (__stdcall *htons_fn)(unsigned short);
+  int (__stdcall *ioctlsocket)(HANDLE, long, void *);
+  int (__stdcall *getsockopt)(HANDLE, int, int, char *, int *);
 } ws2_api;
 
 static HANDLE ws_dll;
@@ -179,8 +180,9 @@ static int ws_open(ws2_api *a)
   a->recv        = (int (__stdcall *)(HANDLE,char*,int,int)) GetProcAddressW(d, L"recv");
   a->closesocket = (int (__stdcall *)(HANDLE))              GetProcAddressW(d, L"closesocket");
   a->inet_addr   = (unsigned long (__stdcall *)(const char*)) GetProcAddressW(d, L"inet_addr");
-  a->htons_fn    = (unsigned short (__stdcall *)(unsigned short)) GetProcAddressW(d, L"htons");
-  if (!a->socket || !a->connect || !a->send || !a->recv || !a->closesocket || !a->inet_addr) { FreeLibrary(d); return 0; }
+  a->ioctlsocket = (int (__stdcall *)(HANDLE,long,void*)) GetProcAddressW(d, L"ioctlsocket");
+  a->getsockopt  = (int (__stdcall *)(HANDLE,int,int,char*,int*)) GetProcAddressW(d, L"getsockopt");
+  if (!a->socket || !a->connect || !a->send || !a->recv || !a->closesocket || !a->inet_addr || !a->ioctlsocket || !a->getsockopt) { FreeLibrary(d); return 0; }
   /* инициализация Winsock (как Homebrew pl_net_init): без неё socket() может не работать на устройстве */
   {
     static int started;
@@ -249,7 +251,7 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
   if (!ws_open(&a)) { g_err = -1; LOG("[fmplay] ws2.dll не открылась"); return 0; }
   if (!resolve_host(&a, host, ip)) { g_err = -2; LOG("[fmplay] не резолвится: %s", host); return 0; }
 
-  s = a.socket(2 /*AF_INET*/, 1 /*SOCK_STREAM*/, 0);
+  s = a.socket(2 /*AF_INET*/, 1 /*SOCK_STREAM*/, 6 /*IPPROTO_TCP*/);
   if (s == 0 || s == (HANDLE)-1) { g_err = -1; LOG("[fmplay] сокет не создался"); return 0; }
   memset(&sa, 0, sizeof sa);
   sa.family = 2;
@@ -257,19 +259,33 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
   memcpy(sa.addr, ip, 4);
   {
     unsigned dest = (unsigned)ip[0] | ((unsigned)ip[1] << 8) | ((unsigned)ip[2] << 16) | ((unsigned)ip[3] << 24);
+    unsigned on = 1, off = 0;
+    a.ioctlsocket(s, 0x8004667Eu, &on);       /* FIONBIO, как Homebrew */
     if (a.connect(s, &sa, sizeof sa) != 0) {
       int e = net_last_error();
+      if (e == 10035) {                       /* WSAEWOULDBLOCK: читаем SO_ERROR */
+        int so = 0, nso = sizeof so;
+        if (a.getsockopt(s, 0xffff, 0x1007, (char *)&so, &nso) == 0 && so) e = so;
+        else e = 10060;                       /* select не нужен для каталога: считаем timeout */
+      }
       g_err = e ? e : -12;
-      LOG("[fmplay] connect %s:%d -> %d", host, port, e);
+      LOG("[fmplay] connect %s:%d -> %d", host, port, g_err);
       if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
-        /* нет маршрута: интернет через телефон/PAN — добавили /32 маршрут, привяжемся и снова */
         a.closesocket(s);
-        s = a.socket(2, 1, 0);
+        s = a.socket(2, 1, 6 /*IPPROTO_TCP*/);
         if (s == 0 || s == (HANDLE)-1) { g_err = -1; return 0; }
         net_bind_internet((unsigned)s, dest);
-        if (a.connect(s, &sa, sizeof sa) != 0) { int e2 = net_last_error(); g_err = e2 ? e2 : -12; LOG("[fmplay] connect после маршрута -> %d", e2); a.closesocket(s); return 0; }
+        a.ioctlsocket(s, 0x8004667Eu, &on);
+        if (a.connect(s, &sa, sizeof sa) != 0) {
+          int e2 = net_last_error();
+          if (e2 == 10035) { int so = 0, nso = sizeof so; if (a.getsockopt(s, 0xffff, 0x1007, (char *)&so, &nso) == 0 && so) e2 = so; else e2 = 10060; }
+          g_err = e2 ? e2 : -12;
+          LOG("[fmplay] connect после маршрута -> %d", g_err);
+          a.closesocket(s); return 0;
+        }
       } else { a.closesocket(s); return 0; }
     }
+    a.ioctlsocket(s, 0x8004667Eu, &off);       /* обратно blocking */
   }
 
   {
