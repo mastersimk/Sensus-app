@@ -8,6 +8,7 @@
 
 #include <ihu/ihu.h>
 #include "aacdec.h"
+#include "net_route.h"
 
 /* the log, as in view.h but this file is C */
 void fm_log(int level, const char *f, ...);
@@ -127,7 +128,19 @@ static HANDLE stream_open(const char *url)
   p = (unsigned short)((port >> 8) | (port << 8));
   sa[2] = (unsigned char)(p >> 8); sa[3] = (unsigned char)p;
   sa[4] = ip[0]; sa[5] = ip[1]; sa[6] = ip[2]; sa[7] = ip[3];
-  if (ws.connect(s, sa, 16) != 0) { if (ws.closesocket) ws.closesocket(s); return 0; }
+  {
+    unsigned dest = (unsigned)ip[0] | ((unsigned)ip[1] << 8) | ((unsigned)ip[2] << 16) | ((unsigned)ip[3] << 24);
+    if (ws.connect(s, sa, 16) != 0) {
+      int e = net_last_error();
+      if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
+        if (ws.closesocket) ws.closesocket(s);
+        s = ws.socket(2, 1, 0);
+        if (!s || s == (HANDLE)-1) return 0;
+        net_bind_internet((unsigned)s, dest);
+        if (ws.connect(s, sa, 16) != 0) { if (ws.closesocket) ws.closesocket(s); return 0; }
+      } else { if (ws.closesocket) ws.closesocket(s); return 0; }
+    }
+  }
 
   {
     static char req[700];

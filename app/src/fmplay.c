@@ -10,6 +10,7 @@
 
 #include <ihu/ihu.h>
 #include "aac_out.h"
+#include "net_route.h"
 
 /* the SDK's libc has no strcmp/strncmp/strncpy: the few we need */
 static int s_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
@@ -237,7 +238,20 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
   sa.family = 2;
   sa.port = htons16((unsigned short)port);
   memcpy(sa.addr, ip, 4);
-  if (a.connect(s, &sa, sizeof sa) != 0) { a.closesocket(s); return 0; }
+  {
+    unsigned dest = (unsigned)ip[0] | ((unsigned)ip[1] << 8) | ((unsigned)ip[2] << 16) | ((unsigned)ip[3] << 24);
+    if (a.connect(s, &sa, sizeof sa) != 0) {
+      int e = net_last_error();
+      if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
+        /* нет маршрута: интернет через телефон/PAN — добавили /32 маршрут, теперь привяжемся и снова */
+        a.closesocket(s);
+        s = a.socket(2, 1, 0);
+        if (s == 0 || s == (HANDLE)-1) return 0;
+        net_bind_internet((unsigned)s, dest);
+        if (a.connect(s, &sa, sizeof sa) != 0) { a.closesocket(s); return 0; }
+      } else { a.closesocket(s); return 0; }
+    }
+  }
 
   {
     char req[700];
