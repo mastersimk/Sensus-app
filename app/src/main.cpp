@@ -10,6 +10,7 @@
 #include "fmplay.h"
 #include "aac_out.h"
 #include "net_fw.h"
+#include "util.h"
 
 void operator delete(void *) noexcept {}                 /* nothing here is ever freed */
 void operator delete(void *, unsigned int) noexcept {}
@@ -42,12 +43,14 @@ static DWORD __stdcall fetch_catalog(void *)
   }
   if (!body) {
     int e = fm_http_err();
+    char msg[64];
     LOG("[fmplay] сбой каталога, код %d", e);
-    if (e == -2) shell_set_status("Cannot resolve the catalog address");
-    else if (e == 10013) shell_set_status("The car's firewall blocked the connection");
-    else if (e == 10050 || e == 10051 || e == 10065) shell_set_status("No route to the catalog server");
-    else if (e == 10060 || e == 10061) shell_set_status("The catalog server is not answering");
-    else shell_set_status("The station list cannot be reached");
+    if (e == -2) str_copy(msg, "Cannot resolve the catalog address", sizeof msg);
+    else if (e == 10013) str_copy(msg, "The firewall blocked the connection", sizeof msg);
+    else if (e == 10050 || e == 10051 || e == 10065) str_copy(msg, "No route to the catalog server", sizeof msg);
+    else if (e == 10060 || e == 10061) str_copy(msg, "The catalog server is not answering", sizeof msg);
+    else fmt(msg, sizeof msg, "Catalog error %d", e);
+    shell_set_status(msg);
     return 0;
   }
   LOG("[fmplay] catalog: %d bytes", len);
