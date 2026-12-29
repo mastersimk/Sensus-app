@@ -105,6 +105,15 @@ static HANDLE stream_open(const char *url)
   ws.closesocket = (int (__stdcall *)(HANDLE))GetProcAddressW(dll, L"closesocket");
   ws.inet_addr   = (unsigned long (__stdcall *)(const char*))GetProcAddressW(dll, L"inet_addr");
   if (!ws.socket || !ws.connect) return 0;
+  {  /* инициализация Winsock: без неё socket() может не работать на устройстве */
+    static int started;
+    if (!started) {
+      int (__stdcall *wsa)(unsigned short, void *) = (int (__stdcall *)(unsigned short, void *))GetProcAddressW(dll, L"WSAStartup");
+      unsigned char wsdata[1024];
+      if (wsa) wsa(0x0202, wsdata);
+      started = 1;
+    }
+  }
 
   if (!str_start(q, "http://")) return 0;
   q += 7;

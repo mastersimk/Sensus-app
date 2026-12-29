@@ -167,6 +167,7 @@ typedef struct {
 } ws2_api;
 
 static HANDLE ws_dll;
+typedef int (__stdcall *wsa_startup_fn)(unsigned short, void *);
 
 static int ws_open(ws2_api *a)
 {
@@ -180,6 +181,16 @@ static int ws_open(ws2_api *a)
   a->inet_addr   = (unsigned long (__stdcall *)(const char*)) GetProcAddressW(d, L"inet_addr");
   a->htons_fn    = (unsigned short (__stdcall *)(unsigned short)) GetProcAddressW(d, L"htons");
   if (!a->socket || !a->connect || !a->send || !a->recv || !a->closesocket || !a->inet_addr) { FreeLibrary(d); return 0; }
+  /* инициализация Winsock (как Homebrew pl_net_init): без неё socket() может не работать на устройстве */
+  {
+    static int started;
+    if (!started) {
+      unsigned char ws[1024];
+      wsa_startup_fn wsa = (wsa_startup_fn)GetProcAddressW(d, L"WSAStartup");
+      if (!wsa || wsa(0x0202, ws) != 0) { FreeLibrary(d); return 0; }
+      started = 1;
+    }
+  }
   ws_dll = d;
   return 1;
 }
