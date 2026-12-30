@@ -153,10 +153,15 @@ static HANDLE stream_open(const char *url)
   path[pi] = 0;
 
   {
-    ghbn_t g = (ghbn_t)GetProcAddressW(dll, L"gethostbyname");
-    hostent_t *h = g ? g(host) : 0;
-    if (h && h->h_addr_list && h->h_addr_list[0]) memcpy(ip, h->h_addr_list[0], 4);
-    else { v = ws.inet_addr(host); if (v == 0xFFFFFFFFu) return 0; memcpy(ip, &v, 4); }
+    /* как Homebrew parse_ip: литеральный адрес без DNS */
+    v = ws.inet_addr(host);
+    if (v != 0xFFFFFFFFu) memcpy(ip, &v, 4);
+    else {
+      ghbn_t g = (ghbn_t)GetProcAddressW(dll, L"gethostbyname");
+      hostent_t *h = g ? g(host) : 0;
+      if (h && h->h_addr_list && h->h_addr_list[0]) memcpy(ip, h->h_addr_list[0], 4);
+      else return 0;
+    }
   }
   s = ws.socket(2, 1, 6);
   if (!s || s == (HANDLE)-1) return 0;

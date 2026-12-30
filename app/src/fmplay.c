@@ -210,19 +210,20 @@ typedef struct { int s_addr; } in_addr_t;
 
 static int resolve_host(ws2_api *a, const char *host, unsigned *ipv4)
 {
-  ghbn_fn g = (ghbn_fn)GetProcAddressW(ws_dll, L"gethostbyname");
-  if (g) {
-    hostent_t *h = g(host);
-    if (h && h->h_addr_list && h->h_addr_list[0]) {
-      memcpy(ipv4, h->h_addr_list[0], 4);
-      return 1;
+  /* как Homebrew parse_ip: литеральный адрес разбирается без DNS */
+  unsigned long v = a->inet_addr(host);
+  if (v != 0xFFFFFFFFu) { memcpy(ipv4, &v, 4); return 1; }
+  {
+    ghbn_fn g = (ghbn_fn)GetProcAddressW(ws_dll, L"gethostbyname");
+    if (g) {
+      hostent_t *h = g(host);
+      if (h && h->h_addr_list && h->h_addr_list[0]) {
+        memcpy(ipv4, h->h_addr_list[0], 4);
+        return 1;
+      }
     }
   }
-  /* fall back to a literal address */
-  unsigned long v = a->inet_addr(host);
-  if (v == 0xFFFFFFFFu) return 0;
-  memcpy(ipv4, &v, 4);
-  return 1;
+  return 0;
 }
 
 static int wait_connect(ws2_api *a, HANDLE s, unsigned timeout_ms)
@@ -312,9 +313,6 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
 
   {
     char req[700];
-    int rl = wsprintfW((LPWSTR)req, 0, 0);   /* not used: build the request in ASCII below */
-    (void)rl;
-    rl = 0;
     {
       const char *m1 = "GET ";
       const char *m2 = " HTTP/1.0\r\nHost: ";
