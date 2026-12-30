@@ -9,16 +9,16 @@ repository, so the app can be installed on a car without a USB stick:
 
 - **Homebrew** → *Repositories* → *Add repository* → `mastersimk/Sensus-app`,
   then install **fmplay Radio**.
-- Or take `packages/0x000000E1-0.1.0.vbf` and put it in the root of a FAT32 stick: the car offers a
+- Or take `packages/0x000000E1-0.2.8.vbf` and put it in the root of a FAT32 stick: the car offers a
   *Gracenote update*, which installs it.
 
 | | |
 |---|---|
 | Package ID | `0x000000E1` |
-| Part number | `31667039` |
+| Part number | `31667039` (VBF carrier; manifest part `49000185AA`) |
 | IHU | **3.2 only** (built for the Cortex-A15) |
 | Category | media (`AudioPriority 0` — gets the car's sound and the knob buttons) |
-| Version | 0.1.0 |
+| Version | 0.2.8 |
 
 ## What it does
 
@@ -29,6 +29,25 @@ repository, so the app can be installed on a car without a USB stick:
 * **The list** shows every station with its logo and highlights the one that is playing.
 * **The sound**: HTTP → AAC (Helix decoder, fixed point) → `waveOut` of the unit, four buffers in a
   pool so the stream does not stutter.
+
+## Network on the unit
+
+The unit blocks outgoing traffic by default, and its internet may live not on the default route but
+on an adapter with a gateway (the tethered phone). fmplay therefore opens the connection the same
+way [Homebrew](https://github.com/aaayd/SPAppstore) does:
+
+- **Firewall (WFP)**: hard-permit rules (`fwpuclnt.dll`, flag 8, action `0x1002`) for TCP 80, 443,
+  8000 and UDP 53 — set once at start-up in `net_fw.c`. Without them `connect` returns `10013`.
+- **Host name**: a literal IPv4 address is used as is; only real names go to `gethostbyname`.
+- **Connect**: `socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)` in non-blocking mode (`FIONBIO`), then
+  `select` in 250 ms steps (write-set = connected, except-set = error → `getsockopt(SO_ERROR)`),
+  then back to blocking — as in Homebrew's `pl_connect`.
+- **No route (10050 / 10051 / 10065)**: a `/32` host route to the destination through the internet
+  adapter's gateway (`CreateIpForwardEntry`, `net_route.c`), the socket bound to that adapter
+  (`bind_internet`), and the connect retried.
+
+Errors are shown on the tile as text (`The firewall blocked the connection`, `No route to the
+catalog server`, `Catalog error N`, …) and every step is logged; see *Logs on the unit* below.
 
 ## See it in a browser, without a car
 
@@ -44,30 +63,16 @@ the loading state — that match `layoutState` 4 / 3 / 2 in `app/qml/main.qml`. 
 is a copy of the catalog, so the page works without CORS; the select on the right can fetch the live
 catalog directly or through a proxy.
 
-## Sensus Emulator — run any homebrew app on a PC
-
-`SensusEmulator` is a Windows tool that runs **any** homebrew app the way it appears on the unit —
-not just this one. It unpacks a package (`.zip` or `.vbf`), runs its QML with a real Qt Quick engine
-in a 768×1024 window, and emulates the app's loopback service and internet access. fmplay Radio runs
-in it too: the catalog is fetched live from fmplay.ru, so the station list behaves as on the unit
-(sound is not played).
-
-```bat
-build_exe.bat                        :: -> dist\SensusEmulator.exe  (single file, no install)
-SensusEmulator.exe --run <package>    :: open a package straight away
-```
-
-Pick a `.vbf`/`.zip` in the window (or drag it in), the package checks run, and
-*Запустить приложение* opens the app. See the emulator's own `README.md` for the full feature list,
-architecture and the apps it covers (the SPAppstore apps and fmplay Radio).
-
 ## Build
 
 ```sh
 pip install ziglang pillow
 python build.py --app app                 # app/build/pkg: the folder as it sits on the unit
-python build.py --app app usb AA          # app/build/usb: the .vbf for a stick or for this repository
+python build.py --app app usb AY          # app/build/usb: the .vbf; the letters are the sw_version
 ```
+
+The two letters of `sw_version` are bumped with every release: 0.2.8 is `AX`, so the next build is
+`AY`.
 
 The toolchain is in `ihu/` — from [Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)
 (MIT; the build tools are aaayd's from [SPAppstore](https://github.com/aaayd/SPAppstore), PolyForm
@@ -78,23 +83,13 @@ Noncommercial), which got them from [OpenIHU](https://github.com/x119/OpenIHU).
 ```
 app/src/main.cpp     entry point, the two threads (catalog, player status)
 app/src/shell.cpp    HMI handshake (IVIExtension.dll) and the bridge to the page; hand-written Qt meta-object
-app/src/fmplay.c     HTTP over ws2.dll, the JSON reader of the catalog
+app/src/fmplay.c     HTTP over ws2.dll (non-blocking connect, select, SO_ERROR), the JSON reader of the catalog
+app/src/net_route.c  /32 host route and bind to the internet adapter (GetAdaptersInfo, CreateIpForwardEntry)
+app/src/net_fw.c     WFP hard-permit rules for the unit's firewall
 app/src/aac_out.c    the ring buffer, AACDecode(), waveOut with four buffers
 app/qml/main.qml     the page: the tile and the list (QtQuick 2.0 only)
 ihu/aac/             libhelix AAC, ported to build with zig's clang for Thumb-2
 web/                 the same page in HTML5, for the browser: index.html, serve.py, a catalog copy
-tests/               render the page on a PC; run the very .exe in a Unicorn ARM emulator
-```
-
-## Tests
-
-```sh
-pip install PySide6                    # renders app/qml/main.qml on this PC -> build/page.png
-python tests/render_page.py
-
-pip install "unicorn>=2"               # runs FmRadio.exe itself, with stand-ins for WinCE/Qt
-python build.py --app app
-python tests/test_unit_lysview.py show
 ```
 
 ## Logs on the unit
@@ -102,6 +97,8 @@ python tests/test_unit_lysview.py show
 ```
 <app folder>\data\out\radio.log
 ```
+
+The log keeps itself under 64 KiB (it is recreated when it grows past that).
 
 ## Licence
 
