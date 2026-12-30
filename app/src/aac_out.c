@@ -79,10 +79,34 @@ typedef struct {
   int (__stdcall *recv)(HANDLE, char *, int, int);
   int (__stdcall *closesocket)(HANDLE);
   unsigned long (__stdcall *inet_addr)(const char *);
+  int (__stdcall *ioctlsocket)(HANDLE, long, void *);
+  int (__stdcall *getsockopt)(HANDLE, int, int, char *, int *);
+  int (__stdcall *select)(int, void *, void *, void *, void *);
+  int (__stdcall *wsaerr)(void);
 } ws2_s;
 static ws2_s ws;
 typedef struct { char *h_name; char **h_aliases; short h_addrtype, h_length; unsigned char **h_addr_list; } hostent_t;
 typedef hostent_t *(__stdcall *ghbn_t)(const char *);
+
+/* как Homebrew wait_sock: select по 250 мс, error-set -> -1 -> читаем SO_ERROR */
+static int wait_stream_connect(HANDLE s, unsigned timeout_ms)
+{
+  unsigned elapsed = 0;
+  while (elapsed < timeout_ms) {
+    unsigned char set[4 + 64], err[4 + 64], tv[8];
+    int r;
+    *(unsigned *)(set + 0) = 1; *(HANDLE *)(set + 4) = s;
+    *(unsigned *)(err + 0) = 1; *(HANDLE *)(err + 4) = s;
+    *(long *)(tv + 0) = 0;
+    *(long *)(tv + 4) = 250000;
+    r = ws.select(0, 0, set, err, tv);
+    if (r < 0) return -1;
+    if (r > 0 && !*(unsigned *)(set + 0)) return -1;
+    if (r > 0 && *(unsigned *)(set + 0)) return 0;
+    elapsed += 250;
+  }
+  return -2;
+}
 
 static HANDLE stream_open(const char *url)
 {
@@ -104,7 +128,11 @@ static HANDLE stream_open(const char *url)
   ws.recv        = (int (__stdcall *)(HANDLE,char*,int,int))GetProcAddressW(dll, L"recv");
   ws.closesocket = (int (__stdcall *)(HANDLE))GetProcAddressW(dll, L"closesocket");
   ws.inet_addr   = (unsigned long (__stdcall *)(const char*))GetProcAddressW(dll, L"inet_addr");
-  if (!ws.socket || !ws.connect) return 0;
+  ws.ioctlsocket = (int (__stdcall *)(HANDLE,long,void*))GetProcAddressW(dll, L"ioctlsocket");
+  ws.getsockopt  = (int (__stdcall *)(HANDLE,int,int,char*,int*))GetProcAddressW(dll, L"getsockopt");
+  ws.select      = (int (__stdcall *)(int,void*,void*,void*,void*))GetProcAddressW(dll, L"select");
+  ws.wsaerr      = (int (__stdcall *)(void))GetProcAddressW(dll, L"WSAGetLastError");
+  if (!ws.socket || !ws.connect || !ws.ioctlsocket || !ws.getsockopt || !ws.select || !ws.wsaerr) return 0;
   {  /* инициализация Winsock: без неё socket() может не работать на устройстве */
     static int started;
     if (!started) {
@@ -130,7 +158,7 @@ static HANDLE stream_open(const char *url)
     if (h && h->h_addr_list && h->h_addr_list[0]) memcpy(ip, h->h_addr_list[0], 4);
     else { v = ws.inet_addr(host); if (v == 0xFFFFFFFFu) return 0; memcpy(ip, &v, 4); }
   }
-  s = ws.socket(2, 1, 0);
+  s = ws.socket(2, 1, 6);
   if (!s || s == (HANDLE)-1) return 0;
   memset(sa, 0, sizeof sa);
   sa[0] = 2; sa[1] = 0;
@@ -139,16 +167,37 @@ static HANDLE stream_open(const char *url)
   sa[4] = ip[0]; sa[5] = ip[1]; sa[6] = ip[2]; sa[7] = ip[3];
   {
     unsigned dest = (unsigned)ip[0] | ((unsigned)ip[1] << 8) | ((unsigned)ip[2] << 16) | ((unsigned)ip[3] << 24);
+    unsigned on = 1, off = 0;
+    int e = 0;
+    ws.ioctlsocket(s, 0x8004667Eu, &on);
     if (ws.connect(s, sa, 16) != 0) {
-      int e = net_last_error();
-      if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
-        if (ws.closesocket) ws.closesocket(s);
-        s = ws.socket(2, 1, 0);
-        if (!s || s == (HANDLE)-1) return 0;
-        net_bind_internet((unsigned)s, dest);
-        if (ws.connect(s, sa, 16) != 0) { if (ws.closesocket) ws.closesocket(s); return 0; }
-      } else { if (ws.closesocket) ws.closesocket(s); return 0; }
+      e = ws.wsaerr();
+      if (e == 10035) {
+        e = wait_stream_connect(s, 10000);
+        if (e == -1) { int so = 0, nso = sizeof so; if (ws.getsockopt(s, 0xffff, 0x1007, (char *)&so, &nso) == 0 && so) e = so; }
+        else if (e == -2) e = 10060;
+      }
+      if (e) {
+        LOG("[aac] connect %s:%d -> %d", host, port, e);
+        if ((e == 10050 || e == 10051 || e == 10065) && net_add_host_route(dest) == 0) {
+          if (ws.closesocket) ws.closesocket(s);
+          s = ws.socket(2, 1, 6);
+          if (!s || s == (HANDLE)-1) return 0;
+          net_bind_internet((unsigned)s, dest);
+          ws.ioctlsocket(s, 0x8004667Eu, &on);
+          if (ws.connect(s, sa, 16) != 0) {
+            int e2 = ws.wsaerr();
+            if (e2 == 10035) {
+              e2 = wait_stream_connect(s, 10000);
+              if (e2 == -1) { int so = 0, nso = sizeof so; if (ws.getsockopt(s, 0xffff, 0x1007, (char *)&so, &nso) == 0 && so) e2 = so; }
+              else if (e2 == -2) e2 = 10060;
+            }
+            if (e2) { LOG("[aac] connect после маршрута -> %d", e2); if (ws.closesocket) ws.closesocket(s); return 0; }
+          }
+        } else { if (ws.closesocket) ws.closesocket(s); return 0; }
+      }
     }
+    ws.ioctlsocket(s, 0x8004667Eu, &off);
   }
 
   {
