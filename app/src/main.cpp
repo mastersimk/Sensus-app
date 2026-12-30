@@ -10,6 +10,7 @@
 #include "fmplay.h"
 #include "aac_out.h"
 #include "net_fw.h"
+#include "net_permit.h"
 #include "util.h"
 
 void operator delete(void *) noexcept {}                 /* nothing here is ever freed */
@@ -134,6 +135,7 @@ extern "C" int ihu_main(void)
   new (ihu_alloc(1024)) QGuiApplication(args.argc, args.argv, 0x050100);
   QQuickView *view = new (ihu_alloc(1024)) QQuickView(0);
   LOG("[view] Qt is up");
+  permit_init();   /* QtVictoriaIF.dll: регистрировать хост в сетевом фреймворке машины (как Homebrew 1.7.0) */
   view->setResizeMode(QQuickView::SizeRootObjectToView);
   {
     QSurfaceFormat f = view->window()->requestedFormat();

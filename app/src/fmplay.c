@@ -11,6 +11,7 @@
 #include <ihu/ihu.h>
 #include "aac_out.h"
 #include "net_route.h"
+#include "net_permit.h"
 
 void fm_log(int level, const char *f, ...);
 #define LOG(...)  fm_log(1, __VA_ARGS__)
@@ -273,6 +274,12 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
     }
   }
   if (!ws_open(&a)) { g_err = -1; LOG("[fmplay] ws2.dll не открылась"); return 0; }
+  {
+    /* как Homebrew 1.7.0: view регистрирует хост в QVICIFStreamCore; без этого IHU закрывает адрес */
+    char pwhy[120];
+    pwhy[0] = 0;
+    if (permit_acquire(host, pwhy, (int)sizeof pwhy) < 0) LOG("[fmplay] permit not granted for %s: %s", host, pwhy);
+  }
   if (!resolve_host(&a, host, ip)) { g_err = -2; LOG("[fmplay] не резолвится: %s", host); return 0; }
 
   s = a.socket(2 /*AF_INET*/, 1 /*SOCK_STREAM*/, 6 /*IPPROTO_TCP*/);

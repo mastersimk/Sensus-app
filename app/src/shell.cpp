@@ -6,6 +6,7 @@
  * Built with ihu/toolchain.py and no Qt headers, so the object that receives Qt signals has its
  * meta-object written out by hand below (what moc would generate for a class with a signal and seven slots). */
 #include "shell.h"
+#include "net_permit.h"
 
 ViewShell *g_shell = 0;
 static void shell_flush_pending(void);   /* GUI thread: apply what the workers left */
@@ -270,7 +271,7 @@ protected:
 private:
   /* a hundred times a second: whether what is shown has changed. Five times a second: how things stand. The phone's
    * pictures do not wait for this: see onPicture */
-  void onBeat() { if (beats++ % 20) return; shell_flush_pending(); }
+  void onBeat() { permit_tick(); if (beats++ % 20) return; shell_flush_pending(); }
 
   void watch()
   {

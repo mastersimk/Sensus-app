@@ -9,7 +9,7 @@ repository, so the app can be installed on a car without a USB stick:
 
 - **Homebrew** → *Repositories* → *Add repository* → `mastersimk/Sensus-app`,
   then install **fmplay Radio**.
-- Or take `packages/0x000000E1-0.2.8.vbf` and put it in the root of a FAT32 stick: the car offers a
+- Or take `packages/0x000000E1-0.2.9.vbf` and put it in the root of a FAT32 stick: the car offers a
   *Gracenote update*, which installs it.
 
 | | |
@@ -18,7 +18,7 @@ repository, so the app can be installed on a car without a USB stick:
 | Part number | `31667039` (VBF carrier; manifest part `49000185AA`) |
 | IHU | **3.2 only** (built for the Cortex-A15) |
 | Category | media (`AudioPriority 0` — gets the car's sound and the knob buttons) |
-| Version | 0.2.8 |
+| Version | 0.2.9 |
 
 ## What it does
 
@@ -36,6 +36,11 @@ The unit blocks outgoing traffic by default, and its internet may live not on th
 on an adapter with a gateway (the tethered phone). fmplay therefore opens the connection the same
 way [Homebrew](https://github.com/aaayd/SPAppstore) does:
 
+- **Permit (QVICIFStreamCore)**: the unit opens a destination only after the app's view registers the
+  host with the unit's network framework (`QtVictoriaIF.dll`: `SetOnEventCallback`, `RequestStreamConnection(
+  "https://<host>:443/", 1, 0, "")`, `RequestStreamControl(0)`; status 0 in the callback, or two seconds
+  without any, is a grant). The Qt thread does this in `net_permit.cpp` before any host is contacted;
+  on a PC without the DLL the step is skipped.
 - **Firewall (WFP)**: hard-permit rules (`fwpuclnt.dll`, flag 8, action `0x1002`) for TCP 80, 443,
   8000 and UDP 53 — set once at start-up in `net_fw.c`. Without them `connect` returns `10013`.
 - **Host name**: a literal IPv4 address is used as is; only real names go to `gethostbyname`.
@@ -68,11 +73,11 @@ catalog directly or through a proxy.
 ```sh
 pip install ziglang pillow
 python build.py --app app                 # app/build/pkg: the folder as it sits on the unit
-python build.py --app app usb AY          # app/build/usb: the .vbf; the letters are the sw_version
+python build.py --app app usb AZ          # app/build/usb: the .vbf; the letters are the sw_version
 ```
 
-The two letters of `sw_version` are bumped with every release: 0.2.8 is `AX`, so the next build is
-`AY`.
+The two letters of `sw_version` are bumped with every release: 0.2.9 is `AY`, so the next build is
+`AZ`.
 
 The toolchain is in `ihu/` — from [Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)
 (MIT; the build tools are aaayd's from [SPAppstore](https://github.com/aaayd/SPAppstore), PolyForm
@@ -86,6 +91,7 @@ app/src/shell.cpp    HMI handshake (IVIExtension.dll) and the bridge to the page
 app/src/fmplay.c     HTTP over ws2.dll (non-blocking connect, select, SO_ERROR), the JSON reader of the catalog
 app/src/net_route.c  /32 host route and bind to the internet adapter (GetAdaptersInfo, CreateIpForwardEntry)
 app/src/net_fw.c     WFP hard-permit rules for the unit's firewall
+app/src/net_permit.cpp  QVICIFStreamCore host registration for the unit's network framework (permit)
 app/src/aac_out.c    the ring buffer, AACDecode(), waveOut with four buffers
 app/qml/main.qml     the page: the tile and the list (QtQuick 2.0 only)
 ihu/aac/             libhelix AAC, ported to build with zig's clang for Thumb-2

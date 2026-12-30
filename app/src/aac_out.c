@@ -9,6 +9,7 @@
 #include <ihu/ihu.h>
 #include "aacdec.h"
 #include "net_route.h"
+#include "net_permit.h"
 
 /* the log, as in view.h but this file is C */
 void fm_log(int level, const char *f, ...);
@@ -151,6 +152,13 @@ static HANDLE stream_open(const char *url)
   if (!*q) { path[pi++] = '/'; }
   while (*q && pi < 399) path[pi++] = *q++;
   path[pi] = 0;
+
+  {
+    /* как Homebrew 1.7.0: view регистрирует хост в QVICIFStreamCore перед connect */
+    char pwhy[120];
+    pwhy[0] = 0;
+    if (permit_acquire(host, pwhy, (int)sizeof pwhy) < 0) LOG("[aac] permit not granted for %s: %s", host, pwhy);
+  }
 
   {
     /* как Homebrew parse_ip: литеральный адрес без DNS */
