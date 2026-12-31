@@ -5,6 +5,7 @@
 
 /* the log, as in CarPlay Core: our app writes its own lines with fmt() from util.h */
 extern "C" void fm_log(int level, const char *f, ...);
+extern "C" void fm_log_share(void);                 /* also write to \HDD3\homebrew\logs\fmplayRadio\view.log */
 #define LOG(...)  fm_log(1, __VA_ARGS__)
 #define LOGD(...) fm_log(2, __VA_ARGS__)
 #define LOGE(...) fm_log(0, __VA_ARGS__)

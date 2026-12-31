@@ -15,6 +15,8 @@ DWORD GetFileSize(HANDLE h, DWORD *hi);
 BOOL FlushFileBuffers(HANDLE h);
 BOOL DeleteFileW(LPCWSTR name);
 BOOL CreateDirectoryW(LPCWSTR name, void *sa);
+BOOL MoveFileW(LPCWSTR from, LPCWSTR to);
+void GetSystemTime(void *st);
 DWORD GetFileAttributesW(LPCWSTR name);
 HANDLE FindFirstFileW(LPCWSTR pattern, WIN32_FIND_DATAW *fd);
 BOOL FindNextFileW(HANDLE h, WIN32_FIND_DATAW *fd);

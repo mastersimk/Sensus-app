@@ -242,6 +242,7 @@ extern "C" int ihu_main(void)
     fmt(g_img_dir, sizeof g_img_dir, "%simg\\", tmp);
   }
   args_get(&args);
+  fm_log_share();                                          /* the shared log folder, as Homebrew does */
   LOG("[view] " APP_NAME " " APP_VERSION " in %S", dir);
 
   shell_set_callbacks(on_chose, on_stop);
