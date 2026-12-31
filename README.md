@@ -9,7 +9,7 @@ repository, so the app can be installed on a car without a USB stick:
 
 - **Homebrew** → *Repositories* → *Add repository* → `mastersimk/Sensus-app`,
   then install **fmplay Radio**.
-- Or take `packages/0x000000E1-0.4.0.vbf` and put it in the root of a FAT32 stick: the car offers a
+- Or take `packages/0x000000E1-0.4.1.vbf` and put it in the root of a FAT32 stick: the car offers a
   *Gracenote update*, which installs it.
 
 | | |
@@ -18,7 +18,7 @@ repository, so the app can be installed on a car without a USB stick:
 | Part number | `31667039` (VBF carrier; manifest part `49000185AA`) |
 | IHU | **3.2 only** (built for the Cortex-A15) |
 | Category | media (`AudioPriority 0` — gets the car's sound and the knob buttons) |
-| Version | 0.4.0 |
+| Version | 0.4.1 |
 
 ## What it does
 
@@ -82,11 +82,11 @@ catalog directly or through a proxy.
 ```sh
 pip install ziglang pillow
 python build.py --app app                 # app/build/pkg: the folder as it sits on the unit
-python build.py --app app usb BA          # app/build/usb: the .vbf; the letters are the sw_version
+python build.py --app app usb BB          # app/build/usb: the .vbf; the letters are the sw_version
 ```
 
-The two letters of `sw_version` are bumped with every release: 0.4.0 is `BA`, so the next build is
-`BB`.
+The two letters of `sw_version` are bumped with every release: 0.4.1 is `BB`, so the next build is
+`BC`.
 
 The toolchain is in `ihu/` — from [Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)
 (MIT; the build tools are aaayd's from [SPAppstore](https://github.com/aaayd/SPAppstore), PolyForm

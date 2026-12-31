@@ -130,14 +130,15 @@ static DWORD __stdcall logo_fetch(void *)
 
 static DWORD __stdcall fetch_catalog(void *)
 {
-  static const char *urls[2] = {
+  static const char *urls[3] = {
+    "http://fmplay.ru/stations_mobile.php",           /* the host name, as the permit registers it (Homebrew 1.7.0 style) */
     "http://109.239.133.242/stations_mobile.php",      /* what fmplay.ru/stations_mobile.json answers with */
-    "https://fmplay.ru/stations_mobile.json"
+    ""
   };
   char *body = 0;
   int len = 0, k, err = 0;
   shell_set_status("Loading the stations");
-  for (k = 0; k < 2; k++) {
+  for (k = 0; urls[k][0]; k++) {
     if (!urls[k][0]) continue;
     LOG("[fmplay] GET %s", urls[k]);
     if (fm_http_get(urls[k], &body, &len, 0)) break;
