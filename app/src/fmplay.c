@@ -343,7 +343,7 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
 
   /* read everything, then cut the headers off */
   {
-    int cap = 64 * 1024, len = 0, got, body = -1;
+    int cap = 64 * 1024, len = 0, got, body = -1, idle = 0;
     char *buf = (char *)ihu_alloc((unsigned)cap);
     for (;;) {
       if (len + 4096 > cap) {
@@ -355,16 +355,31 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
         if (cap <= 0) break;
       }
       got = a.recv(s, buf + len, cap - len - 1, 0);
-      if (got <= 0) break;
-      len += got;
-      buf[len] = 0;
-      if (body < 0) {
-        int i;
-        for (i = 0; i + 3 < len; i++) if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n') { body = i + 4; break; }
+      if (got > 0) {
+        idle = 0;
+        len += got;
+        buf[len] = 0;
+        if (body < 0) {
+          int i;
+          for (i = 0; i + 3 < len; i++) if (buf[i] == '\r' && buf[i+1] == '\n' && buf[i+2] == '\r' && buf[i+3] == '\n') { body = i + 4; break; }
+        }
+        if (progress) progress(len, cap);
+        continue;
       }
-      if (progress) progress(len, cap);
+      if (got == 0) break;                       /* the server closed the connection */
+      {
+        int e = a.wsaerr();
+        if (e == 10035) {                         /* the socket is still non-blocking: wait for data */
+          if (++idle > 400) break;               /* 400 * 50 ms = 20 s of silence */
+          Sleep(50);
+          continue;
+        }
+        LOG("[fmplay] recv -> %d", e);
+        break;
+      }
     }
     a.closesocket(s);
+    LOG("[fmplay] прочитано %d байт, тело с %d", len, body);
     if (body < 0) { ihu_free(buf); g_err = -4; LOG("[fmplay] нет конца HTTP-заголовков"); return 0; }
     *out_len = len - body;
     *out = (char *)ihu_alloc((unsigned)(*out_len + 1));

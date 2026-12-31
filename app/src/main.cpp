@@ -27,6 +27,107 @@ static void on_qt_message(QtMsgType type, const QMessageLogContext &, const QStr
 static FmStation *g_list;
 static int g_count;
 
+/* ---- logos ---------------------------------------------------------------------------
+ * Qt's Image cannot fetch http(s) on this unit, so the program downloads the station
+ * pictures itself over ws2 (plain http) into <data>img\ and hands QML local file URLs.
+ * The catalog's "logo" field is a relative name such as "img/silver.jpg"; the site serves
+ * it under https://fmplay.ru/500x500/transparent_<name>, and the same address answers
+ * over http as well. */
+
+static char g_img_dir[300];                     /* "<data>img\" (ANSI, backslashes) */
+static char g_logo_ref[400][FM_LOGO_MAX];       /* the catalog's own "logo" field */
+
+static void w2c(const wchar_t *w, char *d, int cap)
+{
+  int i = 0;
+  while (w[i] && i < cap - 1) { d[i] = (w[i] < 128) ? (char)w[i] : '?'; i++; }
+  d[i] = 0;
+}
+
+static void a2w(const char *a, wchar_t *w)
+{
+  int i = 0;
+  for (; a[i]; i++) w[i] = (wchar_t)(unsigned char)a[i];
+  w[i] = 0;
+}
+
+static void logo_name(const char *key, char *out, int cap)
+{
+  int i = 0;
+  for (; *key && i < cap - 1; key++) {
+    char c = *key;
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) c = '_';
+    out[i++] = c;
+  }
+  out[i] = 0;
+}
+
+static void logo_file_path(int i, char *out, int cap)   /* ANSI: "<data>img\<key>.jpg" */
+{
+  char a[80];
+  logo_name(g_list[i].key, a, sizeof a);
+  fmt(out, cap, "%s%s.jpg", g_img_dir, a);
+}
+
+/* 1: the picture is on disk and g_list[i].logo is now its file URL */
+static int logo_local(int i)
+{
+  char p[300], url[300];
+  wchar_t w[300];
+  int k, n;
+
+  logo_file_path(i, p, sizeof p);
+  a2w(p, w);
+  if (GetFileAttributesW(w) == 0xFFFFFFFFu) return 0;
+
+  str_copy(url, "file://", sizeof url);
+  n = (int)strlen(url);
+  for (k = 0; p[k] && n < (int)sizeof url - 2; k++) url[n++] = (p[k] == 92) ? '/' : p[k];
+  url[n] = 0;
+  str_copy(g_list[i].logo, url, FM_LOGO_MAX);
+  return 1;
+}
+
+static int logo_save(int i, const char *data, int len)
+{
+  char p[300];
+  wchar_t w[300];
+  HANDLE h;
+  DWORD put = 0;
+
+  logo_file_path(i, p, sizeof p);
+  a2w(p, w);
+  h = CreateFileW(w, 0x40000000 /*GENERIC_WRITE*/, 0, 0, 2 /*CREATE_ALWAYS*/, 0x80, 0);
+  if (!h || h == (HANDLE)-1) return 0;
+  if (!WriteFile(h, data, (DWORD)len, &put, 0)) put = 0;
+  CloseHandle(h);
+  return put == (DWORD)len;
+}
+
+static DWORD __stdcall logo_fetch(void *)
+{
+  int i, done = 0;
+  for (i = 0; i < g_count; i++) {
+    char url[400], *body = 0;
+    int len = 0;
+    unsigned char *b;
+
+    if (!g_logo_ref[i][0] || g_list[i].logo[0]) continue;
+    fmt(url, sizeof url, "http://fmplay.ru/500x500/transparent_%s", g_logo_ref[i]);
+    if (!fm_http_get(url, &body, &len, 0)) continue;
+    b = (unsigned char *)body;
+    if (len > 500 && b[0] == 0xFF && b[1] == 0xD8) {
+      if (logo_save(i, body, len) && logo_local(i)) {
+        if (++done % 4 == 0) shell_set_catalog(g_list, g_count);
+      }
+    }
+    ihu_free(body);
+  }
+  shell_set_catalog(g_list, g_count);
+  LOG("[logo] downloaded %d of %d", done, g_count);
+  return 0;
+}
+
 static DWORD __stdcall fetch_catalog(void *)
 {
   static const char *urls[2] = {
@@ -64,7 +165,16 @@ static DWORD __stdcall fetch_catalog(void *)
   g_count = fm_stations_json(body, len, g_list, 400);
   ihu_free(body);
   LOG("[fmplay] %d stations", g_count);
+  {
+    int i;
+    for (i = 0; i < g_count; i++) {
+      str_copy(g_logo_ref[i], g_list[i].logo, FM_LOGO_MAX);   /* keep the catalog's own name */
+      g_list[i].logo[0] = 0;
+      logo_local(i);                                         /* a picture from an earlier run */
+    }
+  }
   shell_set_catalog(g_list, g_count);
+  CreateThread(0, 65536, logo_fetch, 0, 0, 0);               /* the rest, over http, in the background */
   return 0;
 }
 
@@ -123,6 +233,13 @@ extern "C" int ihu_main(void)
   wsprintfW(path, L"%sdata", g_base);
   CreateDirectoryW(path, 0);
   wsprintfW(g_data, L"%sdata\\", g_base);
+  {
+    char tmp[300];
+    wsprintfW(path, L"%sdata\\img", g_base);
+    CreateDirectoryW(path, 0);                     /* station pictures live here */
+    w2c(g_data, tmp, sizeof tmp);
+    fmt(g_img_dir, sizeof g_img_dir, "%simg\\", tmp);
+  }
   args_get(&args);
   LOG("[view] " APP_NAME " " APP_VERSION " in %S", dir);
 

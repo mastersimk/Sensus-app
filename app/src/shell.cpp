@@ -371,7 +371,7 @@ void shell_qml_loaded(ViewShell *shell)
 {
   QObject *root = reinterpret_cast<QObject *>(shell->view->rootObject());
   if (root) {
-    link_signal(root, "2stationChosen(QString,QString)", shell, "1onChose(QString,QString)", "stationChosen");
+    link_signal(root, "2stationChosen(QString,QString,QString)", shell, "1onChose(QString,QString)", "stationChosen");
     link_signal(root, "2stopAsked()", shell, "1onStop()", "stopAsked");
   }
   else LOG("[view] the QML did not load");

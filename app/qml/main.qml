@@ -17,8 +17,8 @@ Item {
     property int layoutState: 0            // 2 closed on the home screen, 3 open there, 4 full view
     property string catalog: ""            // one line per station
     property int loading: 1                // 1: the list is on its way
-    // the site's own prefix for the station pictures (var pic_suff in fmplay.ru's index.html)
-    readonly property string logoBase: "https://fmplay.ru/500x500/transparent_"
+    // The program downloads the station pictures itself (Qt's Image cannot fetch http on this unit)
+    // and hands over local file URLs in the catalog's logo field.
     property int playing: 0                // 1: a stream is running
     property string nowName: ""
     property string nowKey: ""
@@ -38,7 +38,7 @@ Item {
                 if (lines[i].length === 0) continue
                 var p = lines[i].split("\t")
                 if (p.length < 4) continue
-                // the program hands the catalog's "logo" field ("img/silver.jpg"); the site serves it under this prefix
+                // the program hands the local file URL of the picture ("file:///...") in the logo field
                 out.push({ key: p[0], name: p[1], logo: p[2], url: p[3] })
             }
         }
@@ -60,7 +60,7 @@ Item {
             id: nowArt
             x: 18; y: 18; width: 154; height: 154
             fillMode: Image.PreserveAspectFit
-            source: plane.nowKey.length > 0 ? plane.logoBase + plane.nowLogoOf(plane.nowKey) : ""
+            source: plane.nowKey.length > 0 ? plane.nowLogoOf(plane.nowKey) : ""
             onStatusChanged: if (status === Image.Error) source = ""
         }
         Text {
@@ -104,7 +104,7 @@ Item {
             Image {
                 x: 14; y: 10; width: 72; height: 72
                 fillMode: Image.PreserveAspectFit
-                source: modelData.logo.length > 0 ? plane.logoBase + modelData.logo : ""
+                source: modelData.logo.length > 0 ? modelData.logo : ""
                 onStatusChanged: if (status === Image.Error) source = ""
             }
             Text {
