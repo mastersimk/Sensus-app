@@ -319,8 +319,11 @@ int permit_acquire(const char *host, char *why, int whycap)
 
 int permit_held(const char *host)
 {
+  char key[300];
+
   if (!g_on || is_loopback(host)) return 1;
-  return view_alive() && ieq(g_held, host) && g_held_epoch == ld(&g_epoch);
+  build_key(key, (int)sizeof key, "https", host, 443u);   /* the same key permit_acquire() builds */
+  return view_alive() && ieq(g_held, key) && g_held_epoch == ld(&g_epoch);
 }
 
 void permit_release(void)
