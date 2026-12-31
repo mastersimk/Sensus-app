@@ -154,10 +154,15 @@ static HANDLE stream_open(const char *url)
   path[pi] = 0;
 
   {
-    /* как Homebrew 1.7.0: view регистрирует хост в QVICIFStreamCore перед connect */
+    /* как Homebrew 1.7.0: view регистрирует адрес в QVICIFStreamCore перед connect.
+     * Порт — настоящий, из URL потока (у fmplay.ru это 8000), а не 443. */
     char pwhy[120];
     pwhy[0] = 0;
-    if (permit_acquire(host, pwhy, (int)sizeof pwhy) < 0) LOG("[aac] permit not granted for %s: %s", host, pwhy);
+    if (permit_acquire_url("http", host, (unsigned)port, pwhy, (int)sizeof pwhy) < 0) {
+      LOG("[aac] permit not granted for http://%s:%d/ : %s", host, port, pwhy);
+      if (permit_acquire(host, pwhy, (int)sizeof pwhy) < 0)
+        LOG("[aac] nor https:443 for %s: %s", host, pwhy);
+    }
   }
 
   {

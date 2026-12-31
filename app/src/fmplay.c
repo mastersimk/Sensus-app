@@ -275,10 +275,16 @@ int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress)
   }
   if (!ws_open(&a)) { g_err = -1; LOG("[fmplay] ws2.dll не открылась"); return 0; }
   {
-    /* как Homebrew 1.7.0: view регистрирует хост в QVICIFStreamCore; без этого IHU закрывает адрес */
+    /* как Homebrew 1.7.0: view регистрирует адрес в QVICIFStreamCore; без этого IHU закрывает адрес.
+     * Регистрируем тот адрес, куда действительно идёт соединение: http и его порт (80/8000),
+     * а не https:443 — иначе разрешение выдаётся на другой порт и connect получает 10013. */
     char pwhy[120];
     pwhy[0] = 0;
-    if (permit_acquire(host, pwhy, (int)sizeof pwhy) < 0) LOG("[fmplay] permit not granted for %s: %s", host, pwhy);
+    if (permit_acquire_url("http", host, (unsigned)port, pwhy, (int)sizeof pwhy) < 0) {
+      LOG("[fmplay] permit not granted for http://%s:%d/ : %s", host, port, pwhy);
+      if (permit_acquire(host, pwhy, (int)sizeof pwhy) < 0)
+        LOG("[fmplay] nor https:443 for %s: %s", host, pwhy);
+    }
   }
   if (!resolve_host(&a, host, ip)) { g_err = -2; LOG("[fmplay] не резолвится: %s", host); return 0; }
 

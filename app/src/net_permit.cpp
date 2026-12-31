@@ -184,9 +184,7 @@ static void v_request(unsigned now)
     answer(PERMIT_FAILED, "the unit's network framework is already in use", 0);
     return;
   }
-  n = put(url, 0, "https://");
-  n = put(url, n, v_host);
-  n = put(url, n, ":443/");
+  n = put(url, 0, v_host);                                     /* the caller gave the whole URL: scheme, host, port */
   u.p = url; u.n = n;
   none.p = ""; none.n = 0;
   r = f_connect(g_core, &u, 1, 0, &none);                       /* 1: accepted */
@@ -241,13 +239,14 @@ static void lock_take(void)
 
 static void lock_give(void) { __atomic_store_n(&g_lock, 0u, __ATOMIC_RELEASE); }
 
-int permit_acquire(const char *host, char *why, int whycap)
+/* the common path: key is the URL the unit is asked to open ("scheme://host:port/"), host is for the log */
+static int acquire_key(const char *key, const char *host, char *why, int whycap)
 {
   unsigned t, seq;
   int rc;
 
   if (!g_on || is_loopback(host)) return 0;
-  if (strlen(host) >= sizeof g_held) { copy_text(why, whycap, "the host name is too long"); return -1; }
+  if (strlen(key) >= sizeof g_held) { copy_text(why, whycap, "the host name is too long"); return -1; }
   lock_take();
   for (t = GetTickCount(); !view_alive(); Sleep(100)) {
     if (GetTickCount() - t > 10000u) {
@@ -258,11 +257,11 @@ int permit_acquire(const char *host, char *why, int whycap)
       return -1;
     }
   }
-  if (ieq(g_held, host) && g_held_epoch == ld(&g_epoch)) { lock_give(); return 0; }
+  if (ieq(g_held, key) && g_held_epoch == ld(&g_epoch)) { lock_give(); return 0; }
   g_held[0] = 0;
-  LOG("[permit] asking the view to register %s", host);
+  LOG("[permit] asking the view to register %s", key);
   seq = ld(&g_want) + 1u;
-  copy_text(g_host, (int)sizeof g_host, host);
+  copy_text(g_host, (int)sizeof g_host, key);
   st(&g_want, seq);
   rc = 0;
   for (t = GetTickCount(); ld(&g_done) != seq; Sleep(50)) {
@@ -276,11 +275,46 @@ int permit_acquire(const char *host, char *why, int whycap)
     lock_give();
     return -1;
   }
-  copy_text(g_held, (int)sizeof g_held, host);
+  copy_text(g_held, (int)sizeof g_held, key);
   g_held_epoch = ld(&g_epoch);
   LOG("[permit] granted for %s (%s) after %u ms", host, g_text, GetTickCount() - t);
   lock_give();
   return 0;
+}
+
+/* build "scheme://host:port/" */
+static void build_key(char *key, int cap, const char *scheme, const char *host, unsigned port)
+{
+  unsigned n = 0;
+  const char *p;
+
+  for (p = scheme; *p && n + 8 < (unsigned)cap; p++) key[n++] = *p;
+  key[n++] = ':'; key[n++] = '/'; key[n++] = '/';
+  for (p = host; *p && n + 8 < (unsigned)cap; p++) key[n++] = *p;
+  key[n++] = ':';
+  {
+    char d[12];
+    int i = 0;
+
+    do d[i++] = (char)('0' + port % 10); while ((port /= 10) != 0);
+    while (i && n + 2 < (unsigned)cap) key[n++] = d[--i];
+  }
+  if (n + 2 < (unsigned)cap) key[n++] = '/';
+  key[n] = 0;
+}
+
+int permit_acquire_url(const char *scheme, const char *host, unsigned port, char *why, int whycap)
+{
+  char key[300];
+
+  build_key(key, (int)sizeof key, scheme, host, port);
+  return acquire_key(key, host, why, whycap);
+}
+
+/* the old call site: https on 443, as Homebrew 1.7.0 registers its hosts */
+int permit_acquire(const char *host, char *why, int whycap)
+{
+  return permit_acquire_url("https", host, 443u, why, whycap);
 }
 
 int permit_held(const char *host)

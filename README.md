@@ -9,7 +9,7 @@ repository, so the app can be installed on a car without a USB stick:
 
 - **Homebrew** → *Repositories* → *Add repository* → `mastersimk/Sensus-app`,
   then install **fmplay Radio**.
-- Or take `packages/0x000000E1-0.2.9.vbf` and put it in the root of a FAT32 stick: the car offers a
+- Or take `packages/0x000000E1-0.3.0.vbf` and put it in the root of a FAT32 stick: the car offers a
   *Gracenote update*, which installs it.
 
 | | |
@@ -18,7 +18,7 @@ repository, so the app can be installed on a car without a USB stick:
 | Part number | `31667039` (VBF carrier; manifest part `49000185AA`) |
 | IHU | **3.2 only** (built for the Cortex-A15) |
 | Category | media (`AudioPriority 0` — gets the car's sound and the knob buttons) |
-| Version | 0.2.9 |
+| Version | 0.3.0 |
 
 ## What it does
 
@@ -37,10 +37,15 @@ on an adapter with a gateway (the tethered phone). fmplay therefore opens the co
 way [Homebrew](https://github.com/aaayd/SPAppstore) does:
 
 - **Permit (QVICIFStreamCore)**: the unit opens a destination only after the app's view registers the
-  host with the unit's network framework (`QtVictoriaIF.dll`: `SetOnEventCallback`, `RequestStreamConnection(
-  "https://<host>:443/", 1, 0, "")`, `RequestStreamControl(0)`; status 0 in the callback, or two seconds
-  without any, is a grant). The Qt thread does this in `net_permit.cpp` before any host is contacted;
-  on a PC without the DLL the step is skipped.
+  address with the unit's network framework (`QtVictoriaIF.dll`: `SetOnEventCallback`,
+  `RequestStreamConnection(<url>, 1, 0, "")`, `RequestStreamControl(0)`; status 0 in the callback, or two
+  seconds without any, is a grant). **The URL names the real scheme and port of the destination** —
+  `http://<host>:80/` for the catalog, `http://<host>:8000/` for a stream — because the unit opens the
+  address only for the port it is given: asking for `https://<host>:443/` while connecting to port 80
+  leaves the connection blocked (`10013`). If the unit refuses the real port, the app asks for
+  `https://<host>:443/` as Homebrew 1.7.0 does, so the behaviour is never worse than before.
+  The Qt thread does this in `net_permit.cpp` before any host is contacted; on a PC without the DLL
+  the step is skipped.
 - **Firewall (WFP)**: hard-permit rules (`fwpuclnt.dll`, flag 8, action `0x1002`) for TCP 80, 443,
   8000 and UDP 53 — set once at start-up in `net_fw.c`. Without them `connect` returns `10013`.
 - **Host name**: a literal IPv4 address is used as is; only real names go to `gethostbyname`.
@@ -76,8 +81,8 @@ python build.py --app app                 # app/build/pkg: the folder as it sits
 python build.py --app app usb AZ          # app/build/usb: the .vbf; the letters are the sw_version
 ```
 
-The two letters of `sw_version` are bumped with every release: 0.2.9 is `AY`, so the next build is
-`AZ`.
+The two letters of `sw_version` are bumped with every release: 0.3.0 is `AZ`, so the next build is
+`BA`.
 
 The toolchain is in `ihu/` — from [Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)
 (MIT; the build tools are aaayd's from [SPAppstore](https://github.com/aaayd/SPAppstore), PolyForm
