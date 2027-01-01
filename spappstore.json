@@ -21,17 +21,29 @@
     {
       "id": "0x000000E2",
       "name": "Road Watch",
-      "version": "0.1.1",
-      "versionCode": 2,
+      "version": "0.1.2",
+      "versionCode": 3,
       "summary": "Road Watch: the car's position and the road sign the unit reports, on the centre screen (probe).",
       "author": "mastersimk",
-      "url": "packages/0x000000E2-0.1.1.vbf",
-      "size": 131619,
-      "sha256": "6eafd7a71fc10e4cd11faaee941e5fe7fe72b7d59609d5d4df96d5b2ec2416d1",
+      "url": "packages/0x000000E2-0.1.2.vbf",
+      "size": 126182,
+      "sha256": "9c4bae45f922da67dbc69ee91ee9b017d2254e433d514d5cc01fd45944ce6e0f",
       "ihu": [
         "3.2"
       ],
-      "icon": "images/0x000000E2.png"
+      "icon": "images/0x000000E2.png",
+      "versions": [
+        {
+          "version": "0.1.1",
+          "versionCode": 2,
+          "url": "packages/0x000000E2-0.1.1.vbf",
+          "size": 131619,
+          "sha256": "6eafd7a71fc10e4cd11faaee941e5fe7fe72b7d59609d5d4df96d5b2ec2416d1",
+          "ihu": [
+            "3.2"
+          ]
+        }
+      ]
     }
   ]
 }

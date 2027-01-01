@@ -172,9 +172,9 @@ copies it to removable media:
 | | |
 |---|---|
 | Package ID | `0x000000E2` |
-| Package | `packages/0x000000E2-0.1.1.vbf` |
+| Package | `packages/0x000000E2-0.1.2.vbf` |
 | IHU | 3.2 only |
-| Version | 0.1.1 |
+| Version | 0.1.2 |
 
 How it works:
 
