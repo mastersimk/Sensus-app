@@ -32,20 +32,23 @@ void shell_set_callbacks(void (*chose)(const char *key, const char *url), void (
 /* ---- meta-object of ViewShell --------------------------------------------------- */
 
 static const struct {
-  QByteArrayData data[7];
-  char chars[52];
+  QByteArrayData data[8];
+  char chars[55];
 } shell_strings = {
   { /* offset = where the text starts, counted from its own entry */
-    { -1, 9, 0, 7 * 16 - 0 * 16 + 0 },        /* 0 "ViewShell" */
-    { -1, 6, 0, 7 * 16 - 1 * 16 + 10 },       /* 1 "onWill" */
-    { -1, 0, 0, 7 * 16 - 2 * 16 + 17 },       /* 2 "" */
-    { -1, 5, 0, 7 * 16 - 3 * 16 + 18 },       /* 3 "onDid" */
-    { -1, 7, 0, 7 * 16 - 4 * 16 + 24 },       /* 4 "onFrame" */
-    { -1, 7, 0, 7 * 16 - 5 * 16 + 32 },       /* 5 "onChose" */
-    { -1, 5, 0, 7 * 16 - 6 * 16 + 40 },       /* 6 "onStop" */
+    { -1, 9, 0, 8 * 16 - 0 * 16 + 0 },        /* 0 "ViewShell" */
+    { -1, 6, 0, 8 * 16 - 1 * 16 + 10 },       /* 1 "onWill" */
+    { -1, 0, 0, 8 * 16 - 2 * 16 + 17 },       /* 2 "" */
+    { -1, 5, 0, 8 * 16 - 3 * 16 + 18 },       /* 3 "onDid" */
+    { -1, 7, 0, 8 * 16 - 4 * 16 + 24 },       /* 4 "onFrame" */
+    { -1, 7, 0, 8 * 16 - 5 * 16 + 32 },       /* 5 "onChose" */
+    { -1, 6, 0, 8 * 16 - 6 * 16 + 40 },       /* 6 "onStop" */
+    { -1, 7, 0, 8 * 16 - 7 * 16 + 47 },       /* 7 "QString" */
   },
-  "ViewShell\0onWill\0\0onDid\0onFrame\0onChose\0onStop"
+  "ViewShell\0onWill\0\0onDid\0onFrame\0onChose\0onStop\0QString"
 };
+
+#define QT_QSTRING (0x80000000u | 7u)        /* a type named by a string of the meta-object: index 7 "QString" */
 
 static const unsigned shell_data[] = {
   7,        /* revision */
@@ -57,12 +60,12 @@ static const unsigned shell_data[] = {
   0, 0,     /* constructors */
   0,        /* flags */
   1,        /* signal count; the signal has to be first */
-  5, 0, 40, 2, 0x06,        /* onChose(QString, QString): the one signal */
-  1, 0, 41, 2, 0x0a,        /* onWill */
-  3, 0, 42, 2, 0x0a,        /* onDid */
-  4, 0, 43, 2, 0x0a,        /* onFrame */
-  6, 0, 44, 2, 0x0a,        /* onStop */
-  43, 43,                   /* onChose's parameters: QString, QString */
+  5, 2, 39, 2, 0x06,        /* onChose(QString, QString): the one signal */
+  1, 0, 42, 2, 0x0a,        /* onWill */
+  3, 0, 43, 2, 0x0a,        /* onDid */
+  4, 0, 44, 2, 0x0a,        /* onFrame */
+  6, 0, 45, 2, 0x0a,        /* onStop */
+  43, QT_QSTRING, QT_QSTRING,   /* onChose's parameters: void, QString, QString */
   43, 43, 43, 43,           /* return types: void */
   0
 };
@@ -135,13 +138,14 @@ public:
 
   QObject *root() { return reinterpret_cast<QObject *>(view->rootObject()); }
   void set(const char *name, int v) { if (root()) root()->setProperty(name, QVariant(v)); }
-  /* UTF-8 (the catalog's Russian names) -> UTF-16 -> QString */
+  /* UTF-8 (the catalog's Russian names) -> UTF-16 -> QString; the text can be long (177 stations), so the buffer is sized by the text */
   void setText(const char *name, const char *v)
   {
     if (!root()) return;
-    ushort_t w[1024];
+    int n = (int)strlen(v);
+    ushort_t *w = (ushort_t *)ihu_alloc((unsigned)(n + 1) * (unsigned)sizeof(ushort_t));
     int i = 0, o = 0;
-    while (v[i] && o < 1020) {
+    while (v[i] && o < n) {
       unsigned c = (unsigned char)v[i];
       if (c < 0x80) { w[o++] = (ushort_t)c; i++; }
       else if ((c & 0xE0) == 0xC0 && (unsigned char)v[i+1]) { w[o++] = (ushort_t)(((c & 0x1F) << 6) | ((unsigned char)v[i+1] & 0x3F)); i += 2; }
@@ -150,6 +154,7 @@ public:
     }
     w[o] = 0;
     QString s = QString::fromWCharArray(w, o);
+    ihu_free(w);
     root()->setProperty(name, QVariant(s));
   }
   void setTextA(const char *name, const char *v) { setText(name, v); }
@@ -309,11 +314,11 @@ static void shell_static_metacall(QObject *o, QMetaObject::Call c, int id, void 
 {
   ViewShell *s = static_cast<ViewShell *>(o);
   if (c != QMetaObject::InvokeMetaMethod) return;
-  if (id == 1) s->onWill();
+  if (id == 0) s->onChose(a);
+  else if (id == 1) s->onWill();
   else if (id == 2) s->onDid();
   else if (id == 3) s->onFrame();
-  else if (id == 4) s->onChose(a);
-  else if (id == 5) s->onStop();
+  else if (id == 4) s->onStop();
 }
 
 static bool link_signal(QObject *sender, const char *signal, QObject *receiver, const char *slot, const char *what, Qt::ConnectionType how = Qt::AutoConnection)
@@ -371,7 +376,9 @@ void shell_qml_loaded(ViewShell *shell)
 {
   QObject *root = reinterpret_cast<QObject *>(shell->view->rootObject());
   if (root) {
-    link_signal(root, "2stationChosen(QString,QString,QString)", shell, "1onChose(QString,QString)", "stationChosen");
+    /* onChose is declared as a signal of this object (the signal has to be first in the meta-object), so the
+     * receiver's code is QSIGNAL_CODE ("2"): indexOfSlotRelative would only look at the methods after signalCount */
+    link_signal(root, "2stationChosen(QString,QString,QString)", shell, "2onChose(QString,QString)", "stationChosen");
     link_signal(root, "2stopAsked()", shell, "1onStop()", "stopAsked");
   }
   else LOG("[view] the QML did not load");

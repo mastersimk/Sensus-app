@@ -46,6 +46,20 @@ extern "C" void fm_log(int level, const char *f, ...)
       applog_write(line, (unsigned)n);                     /* \HDD3\homebrew\logs\fmplayRadio */
       sdlog_write(line, (unsigned)n);                      /* \SD\homebrew\logs\fmplayRadio */
       uhlog_write(line, (unsigned)n);                      /* \UH1\homebrew\logs\fmplayRadio */
+      /* also to the unit's debug output: "ihu try" and ser0.txt show the lines of the app's own process */
+      {
+        wchar_t w[1024];
+        int i = 0, o = 0;
+        while (line[i] && o < 1022) {
+          unsigned c = (unsigned char)line[i];
+          if (c < 0x80) { w[o++] = (wchar_t)c; i++; }
+          else if ((c & 0xE0) == 0xC0 && (unsigned char)line[i+1]) { w[o++] = (wchar_t)(((c & 0x1F) << 6) | ((unsigned char)line[i+1] & 0x3F)); i += 2; }
+          else if ((c & 0xF0) == 0xE0 && (unsigned char)line[i+1] && (unsigned char)line[i+2]) { w[o++] = (wchar_t)(((c & 0x0F) << 12) | (((unsigned char)line[i+1] & 0x3F) << 6) | ((unsigned char)line[i+2] & 0x3F)); i += 3; }
+          else { w[o++] = L'?'; i++; }
+        }
+        w[o] = 0;
+        OutputDebugStringW(w);
+      }
     }
   }
   if (file && file != (HANDLE)-1) {

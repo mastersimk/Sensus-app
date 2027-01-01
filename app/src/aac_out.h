@@ -8,6 +8,7 @@ extern "C" {
 enum { AOUT_STOPPED = 0, AOUT_STARTING, AOUT_PLAYING, AOUT_NO_STREAM, AOUT_NO_DECODER, AOUT_NO_WAVE };
 
 extern volatile int g_state;
+extern volatile int g_gen;               /* the generation of the run: changes at every start and stop */
 extern char g_url[512];
 
 int aout_start(const char *url);

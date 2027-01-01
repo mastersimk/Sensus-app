@@ -69,6 +69,7 @@ char g_url[512];
 #define RING 96 * 1024
 static unsigned char ring[RING];
 static volatile int rd_pos, wr_pos, running;
+volatile int g_gen;                      /* a start makes a new generation: an old thread then leaves the state alone */
 static HANDLE data_ready;
 
 /* ---- the stream ---- */
@@ -254,27 +255,29 @@ static void feed(const char *p, int n)
   }
 }
 
-static DWORD __stdcall reader(void *)
+static DWORD __stdcall reader(void *arg)
 {
+  int my = (int)arg;
   HANDLE s = stream_open(g_url);
   char buf[2048];
   int got;
-  if (!s) { g_state = AOUT_NO_STREAM; running = 0; return 0; }
-  g_state = AOUT_PLAYING;
-  while (running) {
+  if (!s) { if (g_gen == my) { g_state = AOUT_NO_STREAM; running = 0; } return 0; }
+  if (g_gen == my) g_state = AOUT_PLAYING;
+  while (running && g_gen == my) {
     got = ws.recv(s, buf, sizeof buf, 0);
     if (got <= 0) break;
     feed(buf, got);
   }
   if (ws.closesocket) ws.closesocket(s);
-  running = 0;
+  if (g_gen == my) running = 0;
   return 0;
 }
 
 /* ---- the decoder thread ---- */
 
-static DWORD __stdcall player(void *)
+static DWORD __stdcall player(void *arg)
 {
+  int my = (int)arg;
   HAACDecoder dec;
   AACFrameInfo info;
   unsigned char in[4096];
@@ -289,14 +292,14 @@ static DWORD __stdcall player(void *)
   static WAVEHDR hdr[POOL];
   int slot = 0;
 
-  if (!wave_load()) { g_state = AOUT_NO_WAVE; running = 0; return 0; }
+  if (!wave_load()) { if (g_gen == my) { g_state = AOUT_NO_WAVE; running = 0; } return 0; }
   dec = AACInitDecoder();
-  if (!dec) { LOGE("[aac] decoder cannot start"); g_state = AOUT_NO_DECODER; running = 0; return 0; }
+  if (!dec) { LOGE("[aac] decoder cannot start"); if (g_gen == my) { g_state = AOUT_NO_DECODER; running = 0; } return 0; }
   LOG("[aac] decoder is up");
 
-  while (running) {
+  while (running && g_gen == my) {
     left = 0;
-    while (left < 512 && running) {
+    while (left < 512 && running && g_gen == my) {
       if (rd_pos == wr_pos) { Sleep(5); continue; }
       in[left++] = ring[rd_pos];
       rd_pos = (rd_pos + 1) % RING;
@@ -304,7 +307,7 @@ static DWORD __stdcall player(void *)
     if (left == 0) break;
     p = in;
     n = left;
-    while (n > 0 && running) {
+    while (n > 0 && running && g_gen == my) {
       int e = AACDecode(dec, &p, &n, pcm[slot]);
       if (e) { AACFlushCodec(dec); break; }
       AACGetLastFrameInfo(dec, &info);
@@ -325,12 +328,12 @@ static DWORD __stdcall player(void *)
               opened = 1;
               LOG("[aac] waveOut %d Hz, %d ch, %d buffers", sr, ch, POOL);
               for (i = 0; i < POOL; i++) memset(&hdr[i], 0, sizeof hdr[i]);
-            } else if (k == 2) { g_state = AOUT_NO_WAVE; running = 0; }
+            } else if (k == 2) { if (g_gen == my) { g_state = AOUT_NO_WAVE; running = 0; } }
           }
           if (!opened) break;
         }
         /* wait only when every buffer is still playing */
-        for (i = 0; i < 1000 && (hdr[slot].dwFlags & 0x10) == 0 && hdr[slot].dwBufferLength && running; i++) Sleep(2);
+        for (i = 0; i < 1000 && (hdr[slot].dwFlags & 0x10) == 0 && hdr[slot].dwBufferLength && running && g_gen == my; i++) Sleep(2);
         if (hdr[slot].dwBufferLength) wv.unprepare(wv.handle, &hdr[slot], sizeof hdr[slot]);
         memset(&hdr[slot], 0, sizeof hdr[slot]);
         hdr[slot].lpData = pcm[slot];
@@ -348,7 +351,8 @@ static DWORD __stdcall player(void *)
   }
   AACFreeDecoder(dec);
   LOG("[aac] stopped");
-  g_state = AOUT_STOPPED;
+  /* only a run that ended by itself is "stopped": an error state (no stream, no decoder, no sound) stays for follow() */
+  if (g_gen == my && (g_state == AOUT_STARTING || g_state == AOUT_PLAYING)) g_state = AOUT_STOPPED;
   return 0;
 }
 
@@ -356,19 +360,22 @@ static DWORD __stdcall player(void *)
 
 int aout_start(const char *url)
 {
+  int my;
   aout_stop();
   str_copy(g_url, url, sizeof g_url);
   rd_pos = wr_pos = 0;
   in_data = seen_end = 0;
   running = 1;
+  my = ++g_gen;
   g_state = AOUT_STARTING;
-  CreateThread(0, 65536, player, 0, 0, 0);
-  CreateThread(0, 65536, reader, 0, 0, 0);
+  CreateThread(0, 65536, player, (void *)my, 0, 0);
+  CreateThread(0, 65536, reader, (void *)my, 0, 0);
   return 1;
 }
 
 void aout_stop(void)
 {
+  g_gen++;                                   /* threads of the run before leave the state alone */
   running = 0;
   Sleep(60);
   g_state = AOUT_STOPPED;

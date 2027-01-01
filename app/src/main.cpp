@@ -175,6 +175,7 @@ static DWORD __stdcall fetch_catalog(void *)
     }
   }
   shell_set_catalog(g_list, g_count);
+  shell_set_status("");                                     /* the page shows the count of stations while there is no news */
   CreateThread(0, 65536, logo_fetch, 0, 0, 0);               /* the rest, over http, in the background */
   return 0;
 }
@@ -198,24 +199,29 @@ static void on_chose(const char *key, const char *url)
   LOG("[fmplay] chosen %s -> %s", key, u);
   shell_set_now(key, s ? s->name : key);
   shell_set_status("Connecting");
-  if (aout_start(u)) shell_set_playing(1);
-  else shell_set_status("Cannot start");
+  shell_set_playing(0);
+  if (!aout_start(u)) shell_set_status("Cannot start");
 }
 
 static void on_stop(void) { aout_stop(); shell_set_playing(0); shell_set_status("Stopped"); }
 
-/* once in a while: what the player is doing, into the page */
+/* once in a while: what the player is doing, into the page. The generation is watched too: a state that came and
+ * went between two looks (a failed connect ends quickly) is still seen, so "Playing" comes down when the stream fails. */
 static DWORD __stdcall follow(void *)
 {
-  int was = -1;
+  int was = -1, was_gen = -1;
   for (;;) {
+    int st, gn;
     Sleep(700);
-    if (g_state != was) {
-      was = g_state;
-      if (g_state == AOUT_PLAYING) shell_set_status("Playing");
-      else if (g_state == AOUT_NO_STREAM) { shell_set_status("The stream cannot be reached"); shell_set_playing(0); }
-      else if (g_state == AOUT_NO_DECODER) { shell_set_status("No AAC decoder"); shell_set_playing(0); }
-      else if (g_state == AOUT_NO_WAVE) { shell_set_status("No sound device"); shell_set_playing(0); }
+    st = g_state; gn = g_gen;
+    if (st != was || gn != was_gen) {
+      int prev = was;
+      was = st; was_gen = gn;
+      if (st == AOUT_PLAYING) { shell_set_status("Playing"); shell_set_playing(1); }
+      else if (st == AOUT_NO_STREAM) { shell_set_status("The stream cannot be reached"); shell_set_playing(0); }
+      else if (st == AOUT_NO_DECODER) { shell_set_status("No AAC decoder"); shell_set_playing(0); }
+      else if (st == AOUT_NO_WAVE) { shell_set_status("No sound device"); shell_set_playing(0); }
+      else if (st == AOUT_STOPPED && prev == AOUT_PLAYING) { shell_set_status("Stopped"); shell_set_playing(0); }
     }
   }
   return 0;

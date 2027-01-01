@@ -30,6 +30,7 @@ Item {
 
     // ---- the catalog, split once ----
     property var stations: []
+    property int count: 0                  // how many stations the catalog has
     onCatalogChanged: {
         var out = []
         if (catalog.length > 0) {
@@ -43,7 +44,7 @@ Item {
             }
         }
         stations = out
-        if (out.length > 0) status = out.length + " stations"
+        count = out.length
     }
 
     Rectangle { anchors.fill: parent; color: "#0d0f12" }
@@ -74,7 +75,7 @@ Item {
             x: 190; y: 96; width: header.width - 210
             color: plane.playing ? "#4cd964" : "#8b939e"
             font.pixelSize: 22
-            text: plane.playing ? "Playing" : plane.status
+            text: plane.playing ? "Playing" : (plane.status.length > 0 ? plane.status : plane.count + " stations")
             elide: Text.ElideRight
         }
         Rectangle {
