@@ -20,11 +20,11 @@ repository, so the app can be installed on a car without a USB stick:
 > **Heads-up:** fmplay Radio moved from `0x000000E1` to `0x000000E3` — the default store
 > (aaayd/SPAppstore-Repo) now has *Screen Off 1.0.0* on `0xE1`, and two apps with one
 > PackageID would install over each other. If you had 0.4.3 or older, uninstall it first
-> (Homebrew → Installed → fmplay Radio → Uninstall), then install 0.4.7.
+> (Homebrew → Installed → fmplay Radio → Uninstall), then install 0.4.8.
 
 - **Homebrew** → *Repositories* → *Add repository* → `mastersimk/Sensus-app`,
   then install **fmplay Radio**.
-- Or take `packages/0x000000E3-0.4.7.vbf` and put it in the root of a FAT32 stick: the car offers a
+- Or take `packages/0x000000E3-0.4.8.vbf` and put it in the root of a FAT32 stick: the car offers a
   *Gracenote update*, which installs it.
 
 | | |
@@ -33,7 +33,7 @@ repository, so the app can be installed on a car without a USB stick:
 | Part number | `31667039` (VBF carrier; manifest part `49000227AA`) |
 | IHU | **3.2 only** (built for the Cortex-A15) |
 | Category | media (`AudioPriority 0` — gets the car's sound and the knob buttons) |
-| Version | 0.4.7 |
+| Version | 0.4.8 |
 
 ## What it does
 
@@ -97,11 +97,11 @@ catalog directly or through a proxy.
 ```sh
 pip install ziglang pillow
 python build.py --app app                 # app/build/pkg: the folder as it sits on the unit
-python build.py --app app usb BK          # app/build/usb: the .vbf; the letters are the sw_version
+python build.py --app app usb BL          # app/build/usb: the .vbf; the letters are the sw_version
 ```
 
-The two letters of `sw_version` are bumped with every release: 0.4.7 is `BK`, so the next build is
-`BL`.
+The two letters of `sw_version` are bumped with every release: 0.4.8 is `BL`, so the next build is
+`BM`.
 
 The toolchain is in `ihu/` — from [Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)
 (MIT; the build tools are aaayd's from [SPAppstore](https://github.com/aaayd/SPAppstore), PolyForm

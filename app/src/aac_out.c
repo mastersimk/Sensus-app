@@ -66,7 +66,7 @@ char g_url[512];
 
 /* ---- the ring between the reader and the decoder ---- */
 
-#define RING 96 * 1024
+#define RING (96 * 1024)
 static unsigned char ring[RING];
 static volatile int rd_pos, wr_pos, running;
 volatile int g_gen;                      /* a start makes a new generation: an old thread then leaves the state alone */
@@ -333,7 +333,7 @@ static DWORD __stdcall player(void *arg)
           if (!opened) break;
         }
         /* wait only when every buffer is still playing */
-        for (i = 0; i < 1000 && (hdr[slot].dwFlags & 0x10) == 0 && hdr[slot].dwBufferLength && running && g_gen == my; i++) Sleep(2);
+        for (i = 0; i < 1000 && (hdr[slot].dwFlags & 0x10) != 0 && hdr[slot].dwBufferLength && running && g_gen == my; i++) Sleep(2);
         if (hdr[slot].dwBufferLength) wv.unprepare(wv.handle, &hdr[slot], sizeof hdr[slot]);
         memset(&hdr[slot], 0, sizeof hdr[slot]);
         hdr[slot].lpData = pcm[slot];
