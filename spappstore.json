@@ -4,85 +4,34 @@
   "discoverable": true,
   "apps": [
     {
-      "id": "0x000000E1",
+      "id": "0x000000E3",
       "name": "fmplay Radio",
-      "version": "0.4.3",
-      "versionCode": 25,
+      "version": "0.4.4",
+      "versionCode": 26,
       "summary": "Online radio: 177 stations of fmplay.ru with logos, on a tile and in a list, with AAC playback.",
       "author": "fmplay Radio",
-      "url": "packages/0x000000E1-0.4.3.vbf",
-      "size": 136613,
-      "sha256": "c81f62145a768e7d3735f60c405895d735b62193da56b3395b2f33c616a6f34e",
+      "url": "packages/0x000000E3-0.4.4.vbf",
+      "size": 136612,
+      "sha256": "7b1d5f2cb33a84765f564d8ffaa2f4aae5a2c842b9cf3ccf6f2efeea6a1eb576",
       "ihu": [
         "3.2"
       ],
-      "icon": "images/0x000000E1.png",
-      "versions": [
-        {
-          "version": "0.4.2",
-          "versionCode": 24,
-          "url": "packages/0x000000E1-0.4.2.vbf",
-          "size": 133632,
-          "sha256": "7a6ab058a18d800a4c06302d6fd17ca69931f39afb6ace30fdd3131c2f859264",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.4.1",
-          "versionCode": 23,
-          "url": "packages/0x000000E1-0.4.1.vbf",
-          "size": 131216,
-          "sha256": "e0a0788b297e884a847ff333d9b246f1e6913bfbec29d021571d40dc6d184fb3",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.4.0",
-          "versionCode": 22,
-          "url": "packages/0x000000E1-0.4.0.vbf",
-          "size": 131222,
-          "sha256": "c8b674bacdc07e42bb6be05d9fafb398ae27a836a0bbe02e9c120847388d92f0",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.3.0",
-          "versionCode": 21,
-          "url": "packages/0x000000E1-0.3.0.vbf",
-          "size": 130269,
-          "sha256": "d646e431c6ca15cf439429c59dd9e8b4f5312a0ea3eed4a7083a121121b99dd3",
-          "ihu": [
-            "3.2"
-          ]
-        },
-        {
-          "version": "0.2.9",
-          "versionCode": 20,
-          "url": "packages/0x000000E1-0.2.9.vbf",
-          "size": 119710,
-          "sha256": "7098a2794b66e6bdefa19eaaa9a5d8f839eb10e2d9ff3952089da748dfb6343e",
-          "ihu": [
-            "3.2"
-          ]
-        }
-      ]
+      "icon": "images/0x000000E3.png"
     },
     {
       "id": "0x000000E2",
       "name": "Road Watch",
-      "version": "0.1.0",
-      "versionCode": 1,
+      "version": "0.1.1",
+      "versionCode": 2,
       "summary": "Road Watch: the car's position and the road sign the unit reports, on the centre screen (probe).",
       "author": "mastersimk",
-      "url": "packages/0x000000E2-0.1.0.vbf",
-      "size": 131631,
-      "sha256": "0664d6f0217e357efdf77ff1c5b0e238c8a4aee4c06e9fa5a28984db060482b9",
+      "url": "packages/0x000000E2-0.1.1.vbf",
+      "size": 131619,
+      "sha256": "6eafd7a71fc10e4cd11faaee941e5fe7fe72b7d59609d5d4df96d5b2ec2416d1",
       "ihu": [
         "3.2"
-      ]
+      ],
+      "icon": "images/0x000000E2.png"
     }
   ]
 }

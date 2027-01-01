@@ -2,7 +2,7 @@
 
 Two apps for Volvo Sensus **IHU 3.2** in this repository:
 
-* **fmplay Radio** (`0x000000E1`) — online radio, 177 stations of fmplay.ru, with AAC playback.
+* **fmplay Radio** (`0x000000E3`) — online radio, 177 stations of fmplay.ru, with AAC playback.
 * **Road Watch** (`0x000000E2`) — a probe: shows the car's position and the road sign the unit reports,
   and logs what the unit answers (see [Road Watch](#road-watch) below).
 
@@ -17,18 +17,23 @@ AAC playback through the unit's own sound device.
 This repository is **both** the app's source **and** a [Homebrew](https://github.com/aaayd/SPAppstore)
 repository, so the app can be installed on a car without a USB stick:
 
+> **Heads-up:** fmplay Radio moved from `0x000000E1` to `0x000000E3` — the default store
+> (aaayd/SPAppstore-Repo) now has *Screen Off 1.0.0* on `0xE1`, and two apps with one
+> PackageID would install over each other. If you had 0.4.3 or older, uninstall it first
+> (Homebrew → Installed → fmplay Radio → Uninstall), then install 0.4.4.
+
 - **Homebrew** → *Repositories* → *Add repository* → `mastersimk/Sensus-app`,
   then install **fmplay Radio**.
-- Or take `packages/0x000000E1-0.4.3.vbf` and put it in the root of a FAT32 stick: the car offers a
+- Or take `packages/0x000000E3-0.4.4.vbf` and put it in the root of a FAT32 stick: the car offers a
   *Gracenote update*, which installs it.
 
 | | |
 |---|---|
-| Package ID | `0x000000E1` |
-| Part number | `31667039` (VBF carrier; manifest part `49000185AA`) |
+| Package ID | `0x000000E3` |
+| Part number | `31667039` (VBF carrier; manifest part `49000227AA`) |
 | IHU | **3.2 only** (built for the Cortex-A15) |
 | Category | media (`AudioPriority 0` — gets the car's sound and the knob buttons) |
-| Version | 0.4.3 |
+| Version | 0.4.4 |
 
 ## What it does
 
@@ -92,11 +97,11 @@ catalog directly or through a proxy.
 ```sh
 pip install ziglang pillow
 python build.py --app app                 # app/build/pkg: the folder as it sits on the unit
-python build.py --app app usb BD          # app/build/usb: the .vbf; the letters are the sw_version
+python build.py --app app usb BG          # app/build/usb: the .vbf; the letters are the sw_version
 ```
 
-The two letters of `sw_version` are bumped with every release: 0.4.3 is `BD`, so the next build is
-`BE`.
+The two letters of `sw_version` are bumped with every release: 0.4.4 is `BG`, so the next build is
+`BH`.
 
 The toolchain is in `ihu/` — from [Sensus-CarPlay-Core](https://github.com/nis057489/Sensus-CarPlay-Core)
 (MIT; the build tools are aaayd's from [SPAppstore](https://github.com/aaayd/SPAppstore), PolyForm
@@ -167,9 +172,9 @@ copies it to removable media:
 | | |
 |---|---|
 | Package ID | `0x000000E2` |
-| Package | `packages/0x000000E2-0.1.0.vbf` |
+| Package | `packages/0x000000E2-0.1.1.vbf` |
 | IHU | 3.2 only |
-| Version | 0.1.0 |
+| Version | 0.1.1 |
 
 How it works:
 

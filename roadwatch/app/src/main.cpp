@@ -56,7 +56,7 @@ static DWORD __stdcall tracker(void *)
   int adas_ok = adas_start();
   unsigned seen = 0, seen_adas = 0;
   int last_lon = 0, last_lat = 0;
-  unsigned long last_tick = 0;
+  unsigned long last_tick = 0, last_poke = 0;
   char where[96], sp[48];
   int first = 1;
 
@@ -106,8 +106,11 @@ static DWORD __stdcall tracker(void *)
       shell_set_sign(adas_text());
       LOG("[adas] got a callback: %s", adas_text());
     }
-    /* ask the unit for the ADAS information again, now and then */
-    if (adas_ok && (seen % 10 == 0)) adas_poke();
+    /* ask the unit for the ADAS information again every 2 s (not on every turn of the loop) */
+    if (adas_ok) {
+      unsigned long t = GetTickCount();
+      if (t - last_poke >= 2000u) { adas_poke(); last_poke = t; }
+    }
   }
   return 0;
 }
