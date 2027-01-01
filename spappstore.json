@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "name": "fmplay Radio",
+  "name": "Sensus apps (mastersimk)",
   "discoverable": true,
   "apps": [
     {
@@ -68,6 +68,20 @@
             "3.2"
           ]
         }
+      ]
+    },
+    {
+      "id": "0x000000E2",
+      "name": "Road Watch",
+      "version": "0.1.0",
+      "versionCode": 1,
+      "summary": "Road Watch: the car's position and the road sign the unit reports, on the centre screen (probe).",
+      "author": "mastersimk",
+      "url": "packages/0x000000E2-0.1.0.vbf",
+      "size": 131631,
+      "sha256": "0664d6f0217e357efdf77ff1c5b0e238c8a4aee4c06e9fa5a28984db060482b9",
+      "ihu": [
+        "3.2"
       ]
     }
   ]

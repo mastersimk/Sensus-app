@@ -1,3 +1,13 @@
+# Sensus apps (mastersimk)
+
+Two apps for Volvo Sensus **IHU 3.2** in this repository:
+
+* **fmplay Radio** (`0x000000E1`) — online radio, 177 stations of fmplay.ru, with AAC playback.
+* **Road Watch** (`0x000000E2`) — a probe: shows the car's position and the road sign the unit reports,
+  and logs what the unit answers (see [Road Watch](#road-watch) below).
+
+---
+
 # fmplay Radio
 
 Online radio for Volvo Sensus head units (**IHU 3.2**, Windows Embedded CE 7, ARM, Qt 5.1):
@@ -138,3 +148,39 @@ fmplay.ru; the app only reads it.
 
 Not affiliated with Volvo, Apple, Google or fmplay.ru. Installing unofficial software can damage a
 head unit; you do it at your own risk.
+
+
+---
+
+# Road Watch
+
+A small probe app on the centre screen: the car's position (GNSS) and the road sign the unit reports
+(ADAS), plus the raw answer in the bottom field. It writes every line to the shared log folder and
+copies it to removable media:
+
+```
+\HDD3\homebrew\logs\RoadWatch\view.log
+\SD\homebrew\logs\RoadWatch\view.log
+\UH1\homebrew\logs\RoadWatch\view.log
+```
+
+| | |
+|---|---|
+| Package ID | `0x000000E2` |
+| Package | `packages/0x000000E2-0.1.0.vbf` |
+| IHU | 3.2 only |
+| Version | 0.1.0 |
+
+How it works:
+
+* **Position** — `QtVictoriaIF.dll`, `QVICIFLocation`: the same calls Nearby makes in a car
+  (`GetInstance`, `Initialize`, `SetOnEventCallback`, `RequestGNSSData(1)`), callback at slot 1.
+  The values are thousandths of an arcsecond, turned into degrees as Nearby's `glue.c` does.
+* **Sign (ADAS)** — `QtVictoriaIF.dll`, `QVICIFCarStat`: `GetInstance`, `Initialize`,
+  `AddEventCallback`, `RequestADASInformation`. The interface `AbstractQVICIFCarStatCallBack` is not
+  documented: which slot carries the ADAS data is unknown. So every one of the 32 slots of the
+  callback table is its own function that logs the slot number and the three arguments; a trip with
+  this app on will show which slot is the ADAS one.
+
+What is not known yet: whether the unit answers the ADAS request at all, and what the bytes in the
+callback mean. The app only asks; it writes nothing to the car.
