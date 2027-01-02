@@ -6,18 +6,28 @@
     {
       "id": "0x000000E3",
       "name": "fmplay Radio",
-      "version": "0.4.9",
-      "versionCode": 31,
+      "version": "0.5.0",
+      "versionCode": 32,
       "summary": "Online radio: 177 stations of fmplay.ru with logos, on a tile and in a list, with AAC playback.",
       "author": "fmplay Radio",
-      "url": "packages/0x000000E3-0.4.9.vbf",
-      "size": 137820,
-      "sha256": "d6eb39d3a932e8a1cae8ce2560e45f350e788a693e8a1aca197d2db314ee1554",
+      "url": "packages/0x000000E3-0.5.0.vbf",
+      "size": 138314,
+      "sha256": "9ee54a323bb9b53d561dc5347ea5b091b2520c930a3519d50e7e29d62895631a",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000E3.png",
       "versions": [
+        {
+          "version": "0.4.9",
+          "versionCode": 31,
+          "url": "packages/0x000000E3-0.4.9.vbf",
+          "size": 137820,
+          "sha256": "d6eb39d3a932e8a1cae8ce2560e45f350e788a693e8a1aca197d2db314ee1554",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.4.8",
           "versionCode": 30,
@@ -53,18 +63,28 @@
     {
       "id": "0x000000E2",
       "name": "Road Watch",
-      "version": "0.1.2",
-      "versionCode": 3,
+      "version": "0.1.3",
+      "versionCode": 4,
       "summary": "Road Watch: the car's position and the road sign the unit reports, on the centre screen (probe).",
       "author": "mastersimk",
-      "url": "packages/0x000000E2-0.1.2.vbf",
-      "size": 126182,
-      "sha256": "9c4bae45f922da67dbc69ee91ee9b017d2254e433d514d5cc01fd45944ce6e0f",
+      "url": "packages/0x000000E2-0.1.3.vbf",
+      "size": 126372,
+      "sha256": "7c07b300aa0ed0a8edb551eea19b1f64f2f5643fc046f22fae80c56da231802a",
       "ihu": [
         "3.2"
       ],
       "icon": "images/0x000000E2.png",
       "versions": [
+        {
+          "version": "0.1.2",
+          "versionCode": 3,
+          "url": "packages/0x000000E2-0.1.2.vbf",
+          "size": 126182,
+          "sha256": "9c4bae45f922da67dbc69ee91ee9b017d2254e433d514d5cc01fd45944ce6e0f",
+          "ihu": [
+            "3.2"
+          ]
+        },
         {
           "version": "0.1.1",
           "versionCode": 2,

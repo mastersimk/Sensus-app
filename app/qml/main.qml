@@ -30,9 +30,15 @@ Item {
 
     // ---- the catalog, split once ----
     property var stations: []
+    property var logoMap: ({})             // key -> the picture's URL: the pictures come later, one by one
     property int count: 0                  // how many stations the catalog has
+    function logoOf(key) {
+        var l = logoMap[key]
+        return l === undefined ? "" : l
+    }
     onCatalogChanged: {
         var out = []
+        var logos = {}
         if (catalog.length > 0) {
             var lines = catalog.split("\n")
             for (var i = 0; i < lines.length; i++) {
@@ -41,9 +47,18 @@ Item {
                 if (p.length < 4) continue
                 // the program hands the local file URL of the picture ("file:///...") in the logo field
                 out.push({ key: p[0], name: p[1], logo: p[2], url: p[3] })
+                logos[p[0]] = p[2]
             }
         }
-        stations = out
+        // the catalog comes again as each picture arrives: only the pictures changed then, and the list keeps its place
+        var same = out.length === stations.length
+        if (same) {
+            for (var k = 0; k < out.length; k++) {
+                if (out[k].key !== stations[k].key || out[k].name !== stations[k].name || out[k].url !== stations[k].url) { same = false; break }
+            }
+        }
+        if (!same) stations = out
+        logoMap = logos
         count = out.length
     }
 
@@ -105,7 +120,7 @@ Item {
             Image {
                 x: 14; y: 10; width: 72; height: 72
                 fillMode: Image.PreserveAspectFit
-                source: modelData.logo.length > 0 ? modelData.logo : ""
+                source: plane.logoOf(modelData.key)
                 onStatusChanged: if (status === Image.Error) source = ""
             }
             Text {
@@ -129,8 +144,7 @@ Item {
     }
 
     function nowLogoOf(key) {
-        for (var i = 0; i < stations.length; i++) if (stations[i].key === key) return stations[i].logo
-        return ""
+        return logoOf(key)
     }
 
     Component.onCompleted: reloadAsked()

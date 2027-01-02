@@ -174,8 +174,9 @@ static HANDLE stream_open(const char *url)
       ghbn_t g = (ghbn_t)GetProcAddressW(dll, L"gethostbyname");
       hostent_t *h = g ? g(host) : 0;
       if (h && h->h_addr_list && h->h_addr_list[0]) memcpy(ip, h->h_addr_list[0], 4);
-      else return 0;
+      else { LOG("[aac] cannot resolve %s", host); return 0; }
     }
+    LOG("[aac] %s -> %u.%u.%u.%u:%d", host, (unsigned)ip[0], (unsigned)ip[1], (unsigned)ip[2], (unsigned)ip[3], port);
   }
   s = ws.socket(2, 1, 6);
   if (!s || s == (HANDLE)-1) return 0;

@@ -16,7 +16,12 @@ extern "C" void fm_log_share(void)
 {
   applog_start(L"\\HDD3", L"RoadWatch", L"view");
   sdlog_start(L"\\SD", L"RoadWatch", L"view");          /* the SD card, if one is in */
-  uhlog_start(L"\\UH1", L"RoadWatch", L"view");         /* USB mass storage, if one is in */
+  /* the unit mounts a USB stick as \UH10 (other sockets \UH20..\UH90): the first one that is there is used */
+  {
+    static const wchar_t *const UH[] = { L"\\UH10", L"\\UH20", L"\\UH30", L"\\UH40", L"\\UH50", L"\\UH60", L"\\UH70", L"\\UH80", L"\\UH90" };
+    int i;
+    for (i = 0; i < (int)(sizeof UH / sizeof UH[0]); i++) uhlog_start(UH[i], L"RoadWatch", L"view");
+  }
 }
 
 extern "C" void fm_log(int level, const char *f, ...)
