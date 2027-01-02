@@ -407,7 +407,7 @@ void shell_set_catalog(const FmStation *s, int n)
     const char *parts[4];
     int p;
     parts[0] = s[k].key; parts[1] = s[k].name; parts[2] = s[k].logo;
-    parts[3] = s[k].url[0] ? s[k].url : (s[k].url_hi[0] ? s[k].url_hi : s[k].url_low);
+    parts[3] = fm_stream_url(&s[k]);
     for (p = 0; p < 4; p++) { const char *q = parts[p]; while (*q && i < cap - 2) text[i++] = *q++; if (p < 3) text[i++] = (char)9; }
     text[i++] = (char)10;
   }

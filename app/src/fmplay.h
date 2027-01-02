@@ -27,6 +27,9 @@ typedef void (*FmProgress)(int got, int cap);
 /* parses the catalog; returns how many stations went into out */
 int fm_stations_json(const char *json, int len, FmStation *out, int cap);
 
+/* the stream URL of a station: the best one on an fmplay.ru host (fed.fmplay.ru, reg.fmplay.ru), else the first */
+const char *fm_stream_url(const FmStation *s);
+
 /* GET over ws2.dll; *out is allocated with ihu_alloc (call ihu_free). 1 on success */
 int fm_http_get(const char *url, char **out, int *out_len, FmProgress progress);
 

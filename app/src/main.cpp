@@ -191,11 +191,7 @@ static void on_chose(const char *key, const char *url)
 {
   const FmStation *s = find_station(key);
   const char *u = url;
-  if (s) {
-    if (s->url[0]) u = s->url;
-    else if (s->url_hi[0]) u = s->url_hi;
-    else u = s->url_low;
-  }
+  if (s) u = fm_stream_url(s);
   LOG("[fmplay] chosen %s -> %s", key, u);
   shell_set_now(key, s ? s->name : key);
   shell_set_status("Connecting");

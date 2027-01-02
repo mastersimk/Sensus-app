@@ -22,6 +22,46 @@ int fm_http_err(void) { return g_err; }
 /* the SDK's libc has no strcmp/strncmp/strncpy: the few we need */
 static int s_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 int str_start(const char *s, const char *p) { while (*p) { if (*s++ != *p++) return 0; } return 1; }
+
+/* The catalog keeps every stream as a numeric address: most of them on fmplay.ru's own stream hosts
+ * (109.239.133.138:8000, 109.239.133.141:8000), the rest on the stations' own servers. A network that hands
+ * out names by lookup (the unit's own network framework, the emulator's filtered gate) does not carry a stream
+ * to a bare address, while fmplay.ru's stream hosts do have names: fed.fmplay.ru is 109.239.133.138 and
+ * reg.fmplay.ru is 109.239.133.141. So the name goes in place of the number, port and path kept. */
+static const char *const g_stream_ip[]   = { "109.239.133.138", "109.239.133.141" };
+static const char *const g_stream_name[] = { "fed.fmplay.ru",    "reg.fmplay.ru" };
+
+static void name_host(char *url)
+{
+  int i;
+  if (!str_start(url, "http://")) return;
+  for (i = 0; i < (int)(sizeof g_stream_ip / sizeof g_stream_ip[0]); i++) {
+    int n = (int)strlen(g_stream_ip[i]);
+    if (str_start(url + 7, g_stream_ip[i]) && (url[7 + n] == ':' || url[7 + n] == '/')) {
+      char rest[FM_URL_MAX];
+      int m;
+      str_copy(rest, url + 7 + n, (int)sizeof rest);
+      str_copy(url, "http://", FM_URL_MAX);
+      str_copy(url + 7, g_stream_name[i], FM_URL_MAX - 7);
+      m = 7 + (int)strlen(g_stream_name[i]);
+      str_copy(url + m, rest, FM_URL_MAX - m);
+      return;
+    }
+  }
+}
+
+/* the stream to play: the best of the three that stands on an fmplay.ru host (a name the unit's network knows),
+ * else the first that exists - so a station whose own server is only a number still plays from fmplay.ru */
+const char *fm_stream_url(const FmStation *s)
+{
+  const char *cand[3];
+  int k;
+  cand[0] = s->url; cand[1] = s->url_hi; cand[2] = s->url_low;
+  for (k = 0; k < 3; k++)
+    if (cand[k][0] && (str_start(cand[k], "http://fed.fmplay.ru") || str_start(cand[k], "http://reg.fmplay.ru"))) return cand[k];
+  for (k = 0; k < 3; k++) if (cand[k][0]) return cand[k];
+  return "";
+}
 void str_copy(char *d, const char *s, int cap)
 {
   int i = 0;
@@ -133,6 +173,7 @@ int fm_stations_json(const char *json, int len, FmStation *out, int cap)
       }
       if (s.name[0] && (s.url[0] || s.url_hi[0] || s.url_low[0])) {
         str_copy(s.key, key, sizeof s.key);
+        name_host(s.url); name_host(s.url_hi); name_host(s.url_low);
         if (n < cap) out[n++] = s;
       }
     } else skip_value();
